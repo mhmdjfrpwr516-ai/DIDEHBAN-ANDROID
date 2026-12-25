@@ -1,0 +1,54 @@
+name: dideban
+description: "دیده‌بان - سامانه رصد و پایش و اثرسنجی شهرستان خوی (نسخه اندروید)"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # دیتابیس آفلاین SQLite (متناظر با SQLAlchemy نسخه ویندوز)
+  sqflite: ^2.3.3
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+  # تولید PDF فارسی
+  pdf: ^3.11.1
+  # اشتراک‌گذاری فایل خروجی
+  share_plus: ^10.0.2
+  # انتخاب تصویر خبر
+  image_picker: ^1.1.2
+  # تاریخ شمسی (متناظر core/jalali.py)
+  shamsi_date: ^1.0.4
+  # نمودارهای داشبورد
+  fl_chart: ^0.68.0
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  # تولید آیکون لانچر از لوگوی پروژه
+  flutter_launcher_icons: ^0.14.1
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#142D4E"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
