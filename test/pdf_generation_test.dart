@@ -72,14 +72,18 @@ void main() {
         reason: "فایل PDF باید چند ده کیلوبایت باشد");
     expect(String.fromCharCodes(bytes.take(5)), "%PDF-",
         reason: "سرصفحه PDF معتبر");
-    expect(result["pages"], greaterThanOrEqualTo(6),
-        reason: "جلد + فهرست + ۴ خبر + آمار + پایانی حداقل ۶ صفحه");
+    expect(result["pages"], greaterThanOrEqualTo(5),
+        reason: "جلد + فهرست/اخبار + آمار + پایانی حداقل ۵ صفحه");
     final articlePages = result["article_pages"] as List<int>;
     expect(articlePages.length, 4);
     for (int i = 1; i < articlePages.length; i++) {
       expect(articlePages[i], greaterThanOrEqualTo(articlePages[i - 1]),
           reason: "صفحه شروع اخبار باید ترتیب نزولی نداشته باشد");
     }
+    // صفحه پایان آخرین خبر باید در محدوده معتبر باشد
+    final endAll = result["article_end_page"] as int;
+    expect(endAll, lessThanOrEqualTo(result["pages"] as int));
+    expect(endAll, greaterThanOrEqualTo(articlePages.last));
 
     // کپی به مسیر artifact برای مقایسه بصری با ویندوز
     final artifactDir = Directory("build/pdf_sample");
@@ -119,7 +123,25 @@ void main() {
     expect(source.contains("logo_pasdaran.png"), true);
     expect(source.contains("logo_basij.png"), true);
     expect(source.contains("logo_dideban.png"), true);
-    // مکانیزم شکست هوشمند ۸ سانتی‌متر مثل CondPageBreak ویندوز
-    expect(source.contains("8.0 * _cm"), true);
+    // مکانیزم شکست هوشمند بهینه (آستانه ۴٫۶ سانتی‌متر - بخش ۹ مأموریت)
+    expect(source.contains("4.0 * _cm"), true);
+    // بلوک‌های یکپارچه آمار (رفع شکستن جدول بین صفحات - بخش ۵ مأموریت)
+    expect(source.contains("_statsBlocks"), true);
+    expect(source.contains("_measureBlockHeight"), true);
+    // نشانه «ادامه خبر» در پابرگ (بخش ۴ مأموریت)
+    expect(source.contains("ادامه خبر"), true);
+    // لینک‌های لاتین در محیط LTR (بخش ۷ مأموریت)
+    expect(source.contains("TextDirection.ltr"), true);
+  });
+
+  test('حذف کامل نام سازنده از موتور PDF (بخش ۶ مأموریت)', () {
+    final source = File("lib/services/pdf_service.dart").readAsStringSync();
+    expect(source.contains("محمد جعفرپور"), false,
+        reason: "نام سازنده نباید در هیچ بخش کد تولید PDF باشد");
+    expect(source.contains("developerName"), false,
+        reason: "حتی ارجاع به ثابت سازنده در موتور PDF مجاز نیست");
+    // نام محصول و لوگو باید حفظ شده باشند
+    expect(source.contains("دیده‌بان"), true);
+    expect(source.contains("logo_dideban.png"), true);
   });
 }

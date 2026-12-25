@@ -59,12 +59,12 @@ jobs:
           path: app-release.apk
           if-no-files-found: error
 
-      # نمونه PDF تولیدی اندروید برای مقایسه تطبیقی با ویندوز
-      - name: Upload sample PDF artifact
+      # نمونه‌های PDF تولیدی اندروید (ماتریس آزمایش + نمونه اصلی) برای بازبینی بصری
+      - name: Upload sample PDF artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DIDEHBAN-sample-pdf
-          path: build/pdf_sample/paishname_android_sample.pdf
+          name: DIDEHBAN-sample-pdfs
+          path: build/pdf_sample/*.pdf
           if-no-files-found: ignore
 
       - name: Create / Update Release

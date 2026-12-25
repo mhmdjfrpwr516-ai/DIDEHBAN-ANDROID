@@ -136,6 +136,9 @@ class PdfService {
   static final pw.EdgeInsets _contentMargin = pw.EdgeInsets.fromLTRB(
       2.0 * _cm, 2.5 * _cm, 2.0 * _cm, 2.0 * _cm);
   static double get _contentWidth => _pageFormat.width - 4.0 * _cm;
+  /// ارتفاع مفید محتوا در هر صفحه (A4 منهای حاشیه بالا و پایین)
+  static double get _contentHeight =>
+      _pageFormat.height - 2.5 * _cm - 2.0 * _cm;
 
   // شمارش وضعیت‌ها برای آمار (از سرویس گزارش)
   Map<String, int> _statusCounts = const {};
@@ -338,7 +341,7 @@ class PdfService {
               child: pw.Text(
                 cfg.headerText,
                 textAlign: pw.TextAlign.right,
-                style: _style(fontSize: 8, color: _cGray),
+                style: _style(fontSize: 9, color: _cGray),
               ),
             ),
           ],
@@ -351,8 +354,13 @@ class PdfService {
   }
 
   /// پابرگ صفحات داخلی - متناظر _draw_footer ویندوز («صفحه X از Y»)
+  /// [contArticleNum] شماره خبری که در این صفحه ادامه دارد (نشانه «ادامه خبر N»)
   pw.Widget _footerWidget(
-      DidebanPdfConfig cfg, String reportNumber, int currentPage, int totalPages) {
+      DidebanPdfConfig cfg, String reportNumber, int currentPage, int totalPages,
+      {int? contArticleNum}) {
+    final rightText = (contArticleNum != null)
+        ? "ادامه خبر ${toPersianDigits(contArticleNum.toString())}"
+        : cfg.footerText;
     return pw.Padding(
       padding: pw.EdgeInsets.only(left: 2.0 * _cm, right: 2.0 * _cm),
       child: pw.Column(
@@ -370,19 +378,19 @@ class PdfService {
               pw.Expanded(
                 child: pw.Text(reportNumber,
                     textAlign: pw.TextAlign.left,
-                    style: _style(fontSize: 8, color: _cGray)),
+                    style: _style(fontSize: 8.5, color: _cGray)),
               ),
               pw.Expanded(
                 child: pw.Text(
                   "صفحه ${toPersianDigits(currentPage.toString())} از ${toPersianDigits(totalPages.toString())}",
                   textAlign: pw.TextAlign.center,
-                  style: _style(bold: true, fontSize: 9, color: _cPrimary),
+                  style: _style(bold: true, fontSize: 9.5, color: _cPrimary),
                 ),
               ),
               pw.Expanded(
-                child: pw.Text(cfg.footerText,
+                child: pw.Text(rightText,
                     textAlign: pw.TextAlign.right,
-                    style: _style(fontSize: 8, color: _cGray)),
+                    style: _style(fontSize: 8.5, color: _cGray)),
               ),
             ],
           ),
@@ -430,13 +438,13 @@ class PdfService {
 
     pw.Widget orgLogosRow = pw.SizedBox(height: 0);
     if (rightLogo != null || leftLogo != null) {
-      const orgSize = 2.8 * _cm;
+      const orgSize = 3.2 * _cm;
       final items = <pw.Widget>[];
       if (rightLogo != null) {
         items.add(pw.Image(pw.MemoryImage(rightLogo), width: orgSize, height: orgSize));
       }
       if (rightLogo != null && leftLogo != null) {
-        items.add(pw.SizedBox(width: 4.0 * _cm));
+        items.add(pw.SizedBox(width: 2.6 * _cm));
       }
       if (leftLogo != null) {
         items.add(pw.Image(pw.MemoryImage(leftLogo), width: orgSize, height: orgSize));
@@ -450,23 +458,23 @@ class PdfService {
     pw.Widget metaRow(String rLabel, String rValue, String lLabel, String lValue) {
       pw.Widget cell(String t, bool isLabel) {
         return pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4),
+          padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 4),
           child: pw.Text(
             t,
             textAlign: pw.TextAlign.right,
             style: isLabel
-                ? _style(bold: true, fontSize: 10, color: _cPrimary)
-                : _style(fontSize: 10, color: _cDark),
+                ? _style(bold: true, fontSize: 10.5, color: _cPrimary)
+                : _style(fontSize: 10.5, color: _cDark),
           ),
         );
       }
 
       return pw.Table(
         columnWidths: {
-          0: pw.FixedColumnWidth(4.5 * _cm),
-          1: pw.FixedColumnWidth(2.8 * _cm),
-          2: pw.FixedColumnWidth(4.5 * _cm),
-          3: pw.FixedColumnWidth(2.8 * _cm),
+          0: pw.FixedColumnWidth(4.8 * _cm),
+          1: pw.FixedColumnWidth(3.2 * _cm),
+          2: pw.FixedColumnWidth(4.8 * _cm),
+          3: pw.FixedColumnWidth(3.2 * _cm),
         },
         defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
         border: pw.TableBorder.all(color: _cBorder, width: 0.3),
@@ -518,11 +526,11 @@ class PdfService {
         // ===== بخش مرکزی =====
         pw.Column(
           children: [
-            pw.SizedBox(height: 1.3 * _cm),
+            pw.SizedBox(height: 0.8 * _cm),
             pw.Center(
               child: pw.Container(
                 width: 12 * _cm,
-                height: 2.5 * _cm,
+                height: 2.6 * _cm,
                 decoration: pw.BoxDecoration(
                   color: _cCream,
                   border: pw.Border.all(color: _cAccent, width: 1.5),
@@ -534,6 +542,7 @@ class PdfService {
                     pw.Text("پایش‌نامه خبری",
                         textAlign: pw.TextAlign.center,
                         style: _style(bold: true, fontSize: 30, color: _cPrimary)),
+                    pw.SizedBox(height: 2),
                     pw.Text("گزارش دوره‌ای پایش اخبار شهرستان خوی",
                         textAlign: pw.TextAlign.center,
                         style: _style(fontSize: 11, color: _cSecondary)),
@@ -541,9 +550,9 @@ class PdfService {
                 ),
               ),
             ),
-            pw.SizedBox(height: 1.0 * _cm),
+            pw.SizedBox(height: 0.7 * _cm),
             orgLogosRow,
-            pw.SizedBox(height: 1.2 * _cm),
+            pw.SizedBox(height: 0.8 * _cm),
             pw.Padding(
               padding: pw.EdgeInsets.symmetric(horizontal: 2.5 * _cm),
               child: pw.Column(
@@ -560,18 +569,18 @@ class PdfService {
                         bottom: pw.BorderSide(color: _cBorder, width: 0.5),
                       ),
                     ),
-                    padding: pw.EdgeInsets.symmetric(vertical: 0.5 * _cm),
+                    padding: pw.EdgeInsets.symmetric(vertical: 0.6 * _cm),
                     child: pw.Column(
                       children: [
                         pw.Text("مشخصات گزارش",
                             textAlign: pw.TextAlign.center,
-                            style: _style(bold: true, fontSize: 12, color: _cPrimary)),
+                            style: _style(bold: true, fontSize: 12.5, color: _cPrimary)),
                         pw.SizedBox(height: 0.5 * _cm),
                         metaRow("شماره گزارش:", reportNumber, "تعداد اخبار:",
                             "${toPersianDigits(articlesCount.toString())} خبر"),
-                        pw.SizedBox(height: 0.25 * _cm),
+                        pw.SizedBox(height: 0.3 * _cm),
                         metaRow("بازه زمانی:", periodStr, "تاریخ تهیه:", genDate),
-                        pw.SizedBox(height: 0.25 * _cm),
+                        pw.SizedBox(height: 0.3 * _cm),
                         metaRow("واحد سازمانی:", cfg.unitName, "نرم‌افزار:",
                             AppConstants.appVersionFa),
                       ],
@@ -655,56 +664,80 @@ class PdfService {
               style: _style(fontSize: 9.5, color: _cDark, lineHeight: 1.3)),
         );
 
-    final rows = <pw.TableRow>[
-      pw.TableRow(
-        decoration: pw.BoxDecoration(color: _cPrimary),
-        children: [
-          headerCell("صفحه"),
-          headerCell("تاریخ انتشار"),
-          headerCell("دسته‌بندی"),
-          headerCell("عنوان خبر"),
-          headerCell("ردیف"),
-        ],
-      ),
-      pw.TableRow(
-        decoration: pw.BoxDecoration(color: _cAccent),
-        children: List.generate(5, (_) => pw.SizedBox(height: 1.5)),
-      ),
-    ];
+    List<pw.TableRow> chunkHeaderRows() => [
+          pw.TableRow(
+            decoration: pw.BoxDecoration(color: _cPrimary),
+            children: [
+              headerCell("صفحه"),
+              headerCell("تاریخ انتشار"),
+              headerCell("دسته‌بندی"),
+              headerCell("عنوان خبر"),
+              headerCell("ردیف"),
+            ],
+          ),
+          // خط نارنجی زیر سربرگ - در هر بخش تکرار می‌شود
+          pw.TableRow(
+            decoration: pw.BoxDecoration(color: _cAccent),
+            children: List.generate(5, (_) => pw.SizedBox(height: 1.5)),
+          ),
+        ];
 
-    for (int i = 0; i < articles.length; i++) {
-      final a = articles[i];
-      final pageStr = (i < articlePages.length && articlePages[i] > 0)
-          ? toPersianDigits(articlePages[i].toString())
-          : "—";
-      String title = a.title;
-      if (title.length > 80) title = "${title.substring(0, 80)}...";
-      rows.add(pw.TableRow(
-        decoration: pw.BoxDecoration(color: i % 2 == 1 ? _cRowAlt : _cWhite),
-        children: [
-          cellText(pageStr, align: pw.TextAlign.center),
-          cellText(jalaliStr(a.publishedAt ?? a.registeredAt), align: pw.TextAlign.center),
-          cellText(a.category ?? "—"),
-          cellText(title),
-          cellText(toPersianDigits((i + 1).toString()), align: pw.TextAlign.center),
-        ],
-      ));
+    // قطعه‌بندی فهرست: هر قطعه سربرگ خودش را دارد تا در صفحات ادامه‌دار
+    // سربرگ جدول تکرار شود و جدول در محل نامناسب نشکند (بخش ۳ مأموریت)
+    const chunkSize = 12;
+    final totalChunks = (articles.length / chunkSize).ceil();
+
+    for (int c = 0; c < totalChunks; c++) {
+      final rows = chunkHeaderRows();
+      final start = c * chunkSize;
+      final end = (start + chunkSize > articles.length)
+          ? articles.length
+          : start + chunkSize;
+      for (int i = start; i < end; i++) {
+        final a = articles[i];
+        final pageStr = (i < articlePages.length && articlePages[i] > 0)
+            ? toPersianDigits(articlePages[i].toString())
+            : "—";
+        String title = a.title;
+        if (title.length > 80) title = "${title.substring(0, 80)}...";
+        rows.add(pw.TableRow(
+          decoration: pw.BoxDecoration(color: i % 2 == 1 ? _cRowAlt : _cWhite),
+          children: [
+            cellText(pageStr, align: pw.TextAlign.center),
+            cellText(jalaliStr(a.publishedAt ?? a.registeredAt),
+                align: pw.TextAlign.center),
+            cellText(a.category ?? "—"),
+            cellText(title),
+            cellText(toPersianDigits((i + 1).toString()),
+                align: pw.TextAlign.center),
+          ],
+        ));
+      }
+      if (c > 0) {
+        // ادامه فهرست در قطعه جدید
+        widgets.add(pw.Text("ادامه فهرست مطالب",
+            textAlign: pw.TextAlign.right,
+            style: _style(bold: true, fontSize: 12, color: _cPrimary)));
+        widgets.add(pw.SizedBox(height: 0.2 * _cm));
+      }
+      widgets.add(
+        pw.Table(
+          border: pw.TableBorder.all(color: _cBorder, width: 0.4),
+          columnWidths: {
+            0: pw.FixedColumnWidth(1.5 * _cm),
+            1: pw.FixedColumnWidth(2.5 * _cm),
+            2: pw.FixedColumnWidth(4.0 * _cm),
+            3: pw.FlexColumnWidth(1),
+            4: pw.FixedColumnWidth(1.2 * _cm),
+          },
+          defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+          children: rows,
+        ),
+      );
+      if (c < totalChunks - 1) {
+        widgets.add(pw.SizedBox(height: 0.6 * _cm));
+      }
     }
-
-    widgets.add(
-      pw.Table(
-        border: pw.TableBorder.all(color: _cBorder, width: 0.4),
-        columnWidths: {
-          0: pw.FixedColumnWidth(1.5 * _cm),
-          1: pw.FixedColumnWidth(2.5 * _cm),
-          2: pw.FixedColumnWidth(4.0 * _cm),
-          3: pw.FlexColumnWidth(1),
-          4: pw.FixedColumnWidth(1.2 * _cm),
-        },
-        defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-        children: rows,
-      ),
-    );
     widgets.add(pw.SizedBox(height: 1.0 * _cm));
     return widgets;
   }
@@ -852,14 +885,35 @@ class PdfService {
     }
 
     // ----- کادر اطلاعات منبع (برچسب راست، مقدار چپ) -----
+    /// مقدارهای لاتین (لینک) در محیط LTR رندر می‌شوند تا ترتیب حروف
+    /// و اسلش‌های URL معکوس نشود (بخش ۷ مأموریت)
+    pw.Widget valueCell(String value) {
+      final isLatinUrl = value.contains("://") ||
+          RegExp(r'^[A-Za-z0-9@._\-:/?=&%+#~ ]+$').hasMatch(value);
+      if (value.isEmpty) {
+        return pw.Text("—",
+            textAlign: pw.TextAlign.right,
+            style: _style(fontSize: 9, color: _cDark));
+      }
+      if (isLatinUrl) {
+        return pw.Directionality(
+          textDirection: pw.TextDirection.ltr,
+          child: pw.Text(value,
+              textAlign: pw.TextAlign.left,
+              style: _style(fontSize: 9, color: _cSecondary)),
+        );
+      }
+      return pw.Text(value,
+          textAlign: pw.TextAlign.right,
+          style: _style(fontSize: 9, color: _cDark));
+    }
+
     pw.TableRow srcRow(String label, String value) {
       return pw.TableRow(
         children: [
           pw.Padding(
             padding: pw.EdgeInsets.symmetric(horizontal: 0.28 * _cm, vertical: 0.16 * _cm),
-            child: pw.Text(value.isEmpty ? "—" : value,
-                textAlign: pw.TextAlign.right,
-                style: _style(fontSize: 9, color: _cDark)),
+            child: valueCell(value),
           ),
           pw.Container(
             decoration: pw.BoxDecoration(
@@ -1077,19 +1131,9 @@ class PdfService {
     );
   }
 
-  List<pw.Widget> _statsWidgets(List<DidebanArticlePdf> articles) {
-    final widgets = <pw.Widget>[];
-    final total = articles.length;
-    final approved = _statusCounts["approved"] ?? 0;
-    final pending = _statusCounts["pending"] ?? 0;
-
-    widgets.add(pw.Text("تحلیل و آمار گزارش",
-        textAlign: pw.TextAlign.right,
-        style: _style(bold: true, fontSize: 18, color: _cPrimary)));
-    widgets.add(pw.SizedBox(height: 0.2 * _cm));
-    widgets.add(pw.Container(height: 3, color: _cAccent));
-    widgets.add(pw.SizedBox(height: 0.5 * _cm));
-
+  /// داده‌های آماری مشترک بین بلوک‌ها
+  (Map<String, int>, Map<String, int>, Set<String>) _statsData(
+      List<DidebanArticlePdf> articles) {
     final catCounts = <String, int>{};
     final regionCounts = <String, int>{};
     final sourceSet = <String>{};
@@ -1103,27 +1147,55 @@ class PdfService {
       final src = (a.sourceName ?? "").trim();
       if (src.isNotEmpty) sourceSet.add(src);
     }
+    return (catCounts, regionCounts, sourceSet);
+  }
 
-    // ----- کارت‌های آماری -----
-    widgets.add(
+  /// بلوک‌های بخش آمار - هر بلوک یکپارچه نگه داشته می‌شود تا جدول‌ها در محل
+  /// نامناسب شکسته نشوند و چند ردیف تنها در صفحه جدید نیفتند (بخش ۵ مأموریت).
+  /// هر عضو یک «سازنده» است که در هر بار ساخت، ویجت تازه می‌سازد.
+  List<List<pw.Widget> Function()> _statsBlocks(
+      List<DidebanArticlePdf> articles) {
+    return [
+      () => _statsHeaderBlock(articles),
+      () => _statsCatBlock(articles),
+      () => _statsRegionBlock(articles),
+      () => _statsStatusBlock(articles),
+      () => _statsChartBlock(articles),
+      () => _statsSummaryBlock(articles),
+    ];
+  }
+
+  /// بلوک ۱: عنوان بخش + کارت‌های آماری
+  List<pw.Widget> _statsHeaderBlock(List<DidebanArticlePdf> articles) {
+    final (catCounts, _, _) = _statsData(articles);
+    final total = articles.length;
+    final approved = _statusCounts["approved"] ?? 0;
+    final pending = _statusCounts["pending"] ?? 0;
+    return [
+      pw.Text("تحلیل و آمار گزارش",
+          textAlign: pw.TextAlign.right,
+          style: _style(bold: true, fontSize: 18, color: _cPrimary)),
+      pw.SizedBox(height: 0.2 * _cm),
+      pw.Container(height: 3, color: _cAccent),
+      pw.SizedBox(height: 0.5 * _cm),
       pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           _statCard("تعداد کل اخبار", toPersianDigits(total.toString()), _cPrimary),
           _statCard("تأییدشده", toPersianDigits(approved.toString()), _cAccent),
-          _statCard("در انتظار بررسی", toPersianDigits(pending.toString()), _cSecondary),
-          _statCard("تعداد دسته‌ها", toPersianDigits(catCounts.keys.length.toString()), _cDark),
+          _statCard(
+              "در انتظار بررسی", toPersianDigits(pending.toString()), _cSecondary),
+          _statCard("تعداد دسته‌ها",
+              toPersianDigits(catCounts.keys.length.toString()), _cDark),
         ],
       ),
-    );
-    widgets.add(pw.SizedBox(height: 0.3 * _cm));
+    ];
+  }
 
-    // ----- جدول تفکیک دسته‌بندی -----
-    widgets.add(pw.Text("تفکیک اخبار به دسته‌بندی",
-        textAlign: pw.TextAlign.right,
-        style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-    widgets.add(pw.SizedBox(height: 0.1 * _cm));
-
+  /// بلوک ۲: جدول تفکیک دسته‌بندی (عنوان + جدول یکپارچه)
+  List<pw.Widget> _statsCatBlock(List<DidebanArticlePdf> articles) {
+    final (catCounts, _, _) = _statsData(articles);
+    final total = articles.length;
     final catItems = catCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final catBody = <pw.TableRow>[];
@@ -1137,60 +1209,71 @@ class PdfService {
           _bodyCell(toPersianDigits(catItems[i].value.toString()),
               align: pw.TextAlign.center),
           _bodyCell(catItems[i].key),
-          _bodyCell(toPersianDigits((i + 1).toString()), align: pw.TextAlign.center),
+          _bodyCell(toPersianDigits((i + 1).toString()),
+              align: pw.TextAlign.center),
         ],
       ));
     }
-    widgets.add(_labeledTable(
-      headers: const ["درصد", "تعداد", "دسته‌بندی", "ردیف"],
-      widths: [2.5 * _cm, 2.5 * _cm, 8 * _cm, null],
-      bodyRows: catBody,
-      totalRow: pw.TableRow(
-        children: [
-          _bodyCellStyled("۱۰۰٪"),
-          _bodyCellStyled(toPersianDigits(total.toString())),
-          _bodyCellStyled("جمع", align: pw.TextAlign.right),
-          _bodyCellStyled("—"),
-        ],
+    return [
+      pw.Text("تفکیک اخبار به دسته‌بندی",
+          textAlign: pw.TextAlign.right,
+          style: _style(bold: true, fontSize: 10, color: _cPrimary)),
+      pw.SizedBox(height: 0.1 * _cm),
+      _labeledTable(
+        headers: const ["درصد", "تعداد", "دسته‌بندی", "ردیف"],
+        widths: [2.5 * _cm, 2.5 * _cm, 8 * _cm, null],
+        bodyRows: catBody,
+        totalRow: pw.TableRow(
+          children: [
+            _bodyCellStyled("۱۰۰٪"),
+            _bodyCellStyled(toPersianDigits(total.toString())),
+            _bodyCellStyled("جمع", align: pw.TextAlign.right),
+            _bodyCellStyled("—"),
+          ],
+        ),
       ),
-    ));
-    widgets.add(pw.SizedBox(height: 0.25 * _cm));
+      pw.SizedBox(height: 0.25 * _cm),
+    ];
+  }
 
-    // ----- جدول تفکیک منطقه -----
+  /// بلوک ۳: جدول تفکیک جغرافیایی (عنوان + جدول یکپارچه)
+  List<pw.Widget> _statsRegionBlock(List<DidebanArticlePdf> articles) {
+    final (_, regionCounts, _) = _statsData(articles);
+    final total = articles.length;
     final regItems = regionCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    if (regItems.isNotEmpty) {
-      widgets.add(pw.Text("تفکیک جغرافیایی اخبار",
+    if (regItems.isEmpty) return [pw.SizedBox(height: 0)];
+    final regBody = <pw.TableRow>[];
+    for (int i = 0; i < regItems.length; i++) {
+      final pct = total > 0 ? regItems[i].value / total * 100 : 0.0;
+      regBody.add(pw.TableRow(
+        decoration: pw.BoxDecoration(color: i % 2 == 1 ? _cRowAlt : _cWhite),
+        children: [
+          _bodyCell(toPersianDigits("${pct.toStringAsFixed(1)}%"),
+              align: pw.TextAlign.center),
+          _bodyCell(toPersianDigits(regItems[i].value.toString()),
+              align: pw.TextAlign.center),
+          _bodyCell(regItems[i].key),
+        ],
+      ));
+    }
+    return [
+      pw.Text("تفکیک جغرافیایی اخبار",
           textAlign: pw.TextAlign.right,
-          style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-      widgets.add(pw.SizedBox(height: 0.1 * _cm));
-      final regBody = <pw.TableRow>[];
-      for (int i = 0; i < regItems.length; i++) {
-        final pct = total > 0 ? regItems[i].value / total * 100 : 0.0;
-        regBody.add(pw.TableRow(
-          decoration: pw.BoxDecoration(color: i % 2 == 1 ? _cRowAlt : _cWhite),
-          children: [
-            _bodyCell(toPersianDigits("${pct.toStringAsFixed(1)}%"),
-                align: pw.TextAlign.center),
-            _bodyCell(toPersianDigits(regItems[i].value.toString()),
-                align: pw.TextAlign.center),
-            _bodyCell(regItems[i].key),
-          ],
-        ));
-      }
-      widgets.add(_labeledTable(
+          style: _style(bold: true, fontSize: 10, color: _cPrimary)),
+      pw.SizedBox(height: 0.1 * _cm),
+      _labeledTable(
         headers: const ["درصد", "تعداد", "منطقه"],
         widths: [2.5 * _cm, 2.5 * _cm, null],
         bodyRows: regBody,
-      ));
-      widgets.add(pw.SizedBox(height: 0.25 * _cm));
-    }
+      ),
+      pw.SizedBox(height: 0.25 * _cm),
+    ];
+  }
 
-    // ----- جدول وضعیت‌ها -----
-    widgets.add(pw.Text("تفکیک به وضعیت",
-        textAlign: pw.TextAlign.right,
-        style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-    widgets.add(pw.SizedBox(height: 0.1 * _cm));
+  /// بلوک ۴: جدول وضعیت‌ها (عنوان + جدول یکپارچه)
+  List<pw.Widget> _statsStatusBlock(List<DidebanArticlePdf> articles) {
+    final total = articles.length;
     const statusKeys = {
       "approved": "تأییدشده",
       "pending": "در انتظار بررسی",
@@ -1213,63 +1296,82 @@ class PdfService {
       ));
       sIdx++;
     }
-    widgets.add(_labeledTable(
-      headers: const ["وضعیت", "تعداد", "درصد"],
-      widths: [7 * _cm, 4 * _cm, null],
-      bodyRows: statusBody,
-    ));
-    widgets.add(pw.SizedBox(height: 0.25 * _cm));
-
-    // ----- نمودار میله‌ای دسته‌بندی -----
-    if (catItems.isNotEmpty) {
-      widgets.add(pw.Text("نمودار سهم دسته‌بندی‌ها",
+    return [
+      pw.Text("تفکیک به وضعیت",
           textAlign: pw.TextAlign.right,
-          style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-      widgets.add(pw.SizedBox(height: 0.15 * _cm));
-      final chartItems = <(String, int)>[];
-      for (final e in catItems.take(10)) {
-        chartItems.add((e.key, e.value));
-      }
-      widgets.add(_categoryBarChart(chartItems, total));
-      widgets.add(pw.SizedBox(height: 0.25 * _cm));
+          style: _style(bold: true, fontSize: 10, color: _cPrimary)),
+      pw.SizedBox(height: 0.1 * _cm),
+      _labeledTable(
+        headers: const ["وضعیت", "تعداد", "درصد"],
+        widths: [7 * _cm, 4 * _cm, null],
+        bodyRows: statusBody,
+      ),
+      pw.SizedBox(height: 0.25 * _cm),
+    ];
+  }
+
+  /// بلوک ۵: نمودار سهم دسته‌بندی‌ها (عنوان + نمودار یکپارچه)
+  List<pw.Widget> _statsChartBlock(List<DidebanArticlePdf> articles) {
+    final (catCounts, _, _) = _statsData(articles);
+    final total = articles.length;
+    final catItems = catCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    if (catItems.isEmpty) return [pw.SizedBox(height: 0)];
+    final chartItems = <(String, int)>[];
+    for (final e in catItems.take(10)) {
+      chartItems.add((e.key, e.value));
     }
+    return [
+      pw.Text("نمودار سهم دسته‌بندی‌ها",
+          textAlign: pw.TextAlign.right,
+          style: _style(bold: true, fontSize: 10, color: _cPrimary)),
+      pw.SizedBox(height: 0.15 * _cm),
+      _categoryBarChart(chartItems, total),
+      pw.SizedBox(height: 0.25 * _cm),
+    ];
+  }
 
-    // ----- جدول جمع‌بندی نهایی -----
-    widgets.add(_labeledTable(
-      headers: const ["مقدار", "جمع‌بندی نهایی"],
-      widths: [7 * _cm, null],
-      bodyRows: [
-        pw.TableRow(children: [
-          _bodyCell(toPersianDigits(total.toString()), align: pw.TextAlign.center),
-          _bodyCell("کل اخبار گزارش"),
-        ]),
-        pw.TableRow(
-          decoration: pw.BoxDecoration(color: _cRowAlt),
-          children: [
-            _bodyCell(toPersianDigits(catCounts.keys.length.toString()),
+  /// بلوک ۶: جدول جمع‌بندی نهایی (یکپارچه)
+  List<pw.Widget> _statsSummaryBlock(List<DidebanArticlePdf> articles) {
+    final (catCounts, _, sourceSet) = _statsData(articles);
+    final total = articles.length;
+    final approved = _statusCounts["approved"] ?? 0;
+    return [
+      _labeledTable(
+        headers: const ["مقدار", "جمع‌بندی نهایی"],
+        widths: [7 * _cm, null],
+        bodyRows: [
+          pw.TableRow(children: [
+            _bodyCell(toPersianDigits(total.toString()),
                 align: pw.TextAlign.center),
-            _bodyCell("دسته‌بندی‌های فعال"),
-          ],
-        ),
-        pw.TableRow(children: [
-          _bodyCell(toPersianDigits(sourceSet.length.toString()),
-              align: pw.TextAlign.center),
-          _bodyCell("منابع خبری"),
-        ]),
-        pw.TableRow(
-          decoration: pw.BoxDecoration(color: _cRowAlt),
-          children: [
-            _bodyCell(
-                toPersianDigits(
-                    "${(total > 0 ? approved / total * 100 : 0).toStringAsFixed(1)}%"),
+            _bodyCell("کل اخبار گزارش"),
+          ]),
+          pw.TableRow(
+            decoration: pw.BoxDecoration(color: _cRowAlt),
+            children: [
+              _bodyCell(toPersianDigits(catCounts.keys.length.toString()),
+                  align: pw.TextAlign.center),
+              _bodyCell("دسته‌بندی‌های فعال"),
+            ],
+          ),
+          pw.TableRow(children: [
+            _bodyCell(toPersianDigits(sourceSet.length.toString()),
                 align: pw.TextAlign.center),
-            _bodyCell("نسبت تأییدشده"),
-          ],
-        ),
-      ],
-    ));
-
-    return widgets;
+            _bodyCell("منابع خبری"),
+          ]),
+          pw.TableRow(
+            decoration: pw.BoxDecoration(color: _cRowAlt),
+            children: [
+              _bodyCell(
+                  toPersianDigits(
+                      "${(total > 0 ? approved / total * 100 : 0).toStringAsFixed(1)}%"),
+                  align: pw.TextAlign.center),
+              _bodyCell("نسبت تأییدشده"),
+            ],
+          ),
+        ],
+      ),
+    ];
   }
 
   // ------------------------------------------------------------------
@@ -1287,38 +1389,38 @@ class PdfService {
     final reportNumber = (info["report_number"] ?? "—").toString();
 
     final widgets = <pw.Widget>[];
-    widgets.add(pw.SizedBox(height: 2 * _cm));
+    widgets.add(pw.SizedBox(height: 1.6 * _cm));
     widgets.add(pw.Text("جمع‌بندی گزارش",
         textAlign: pw.TextAlign.center,
         style: _style(bold: true, fontSize: 18, color: _cPrimary)));
     widgets.add(pw.SizedBox(height: 0.3 * _cm));
     widgets.add(pw.Center(child: pw.Container(width: 6 * _cm, height: 3, color: _cAccent)));
-    widgets.add(pw.SizedBox(height: 0.8 * _cm));
+    widgets.add(pw.SizedBox(height: 0.7 * _cm));
 
     final summaryText =
         "این پایش‌نامه خبری توسط نرم‌افزار دیده‌بان تولید شده است. در این گزارش، مجموعاً ${toPersianDigits(total.toString())} خبر مورد بررسی قرار گرفته است که ${toPersianDigits(approved.toString())} خبر آن در وضعیت تأییدشده قرار دارند. تمامی اطلاعات این گزارش بر اساس داده‌های واقعی ثبت‌شده در پایگاه‌داده سامانه دیده‌بان و در بازه زمانی مشخص‌شده تهیه شده است.";
     widgets.add(pw.Text(summaryText,
         textAlign: pw.TextAlign.right,
         style: _style(fontSize: 11, color: _cDark, lineHeight: 1.8)));
-    widgets.add(pw.SizedBox(height: 0.5 * _cm));
+    widgets.add(pw.SizedBox(height: 0.6 * _cm));
 
     pw.TableRow metaRow(String label, String value) {
       return pw.TableRow(
         children: [
           pw.Padding(
-            padding: pw.EdgeInsets.symmetric(horizontal: 0.5 * _cm, vertical: 0.24 * _cm),
+            padding: pw.EdgeInsets.symmetric(horizontal: 0.5 * _cm, vertical: 0.3 * _cm),
             child: pw.Text(value,
                 textAlign: pw.TextAlign.right,
-                style: _style(fontSize: 10, color: _cDark)),
+                style: _style(fontSize: 10.5, color: _cDark)),
           ),
           pw.Container(
             decoration: pw.BoxDecoration(
               border: pw.Border(right: pw.BorderSide(color: _cAccent, width: 3)),
             ),
-            padding: pw.EdgeInsets.symmetric(horizontal: 0.3 * _cm, vertical: 0.24 * _cm),
+            padding: pw.EdgeInsets.symmetric(horizontal: 0.3 * _cm, vertical: 0.3 * _cm),
             child: pw.Text(label,
                 textAlign: pw.TextAlign.right,
-                style: _style(bold: true, fontSize: 10, color: _cPrimary)),
+                style: _style(bold: true, fontSize: 10.5, color: _cPrimary)),
           ),
         ],
       );
@@ -1340,14 +1442,14 @@ class PdfService {
         ],
       ),
     );
-    widgets.add(pw.SizedBox(height: 1 * _cm));
+    widgets.add(pw.SizedBox(height: 1.0 * _cm));
 
     final notesText =
         "این گزارش به‌صورت کاملاً آفلاین و با حفظ محرمانگی اطلاعات تولید شده است. هیچ داده‌ای به سرور خارجی ارسال نشده و تمام عملیات در سیستم محلی انجام شده است. برای رفع اشکال یا ارتقاء نرم‌افزار می‌توانید با واحد پایش اخبار تماس بگیرید.";
     widgets.add(pw.Text(notesText,
         textAlign: pw.TextAlign.right,
         style: _style(fontSize: 11, color: _cDark, lineHeight: 1.8)));
-    widgets.add(pw.SizedBox(height: 1.5 * _cm));
+    widgets.add(pw.SizedBox(height: 1.2 * _cm));
 
     if (appLogo != null) {
       final dims = _imageDims(appLogo);
@@ -1367,12 +1469,14 @@ class PdfService {
       }
       widgets.add(pw.Center(child: pw.Image(pw.MemoryImage(appLogo), width: w, height: h)));
     }
-    widgets.add(pw.SizedBox(height: 0.3 * _cm));
+    widgets.add(pw.SizedBox(height: 0.35 * _cm));
     widgets.add(pw.Text(AppConstants.appTitle,
         textAlign: pw.TextAlign.center,
-        style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-    widgets.add(pw.Text(
-        "${AppConstants.appVersionFa} | طراحی و توسعه: ${AppConstants.developerName}",
+        style: _style(bold: true, fontSize: 10.5, color: _cPrimary)));
+    widgets.add(pw.SizedBox(height: 0.15 * _cm));
+    // نام سازنده فقط در صفحه «درباره ما» داخل نرم‌افزار نمایش داده می‌شود
+    // و طبق قانون مأموریت در هیچ بخش PDF درج نمی‌گردد.
+    widgets.add(pw.Text(AppConstants.appVersionFa,
         textAlign: pw.TextAlign.center,
         style: _style(fontSize: 9, color: _cGray)));
 
@@ -1545,22 +1649,82 @@ class PdfService {
     }
     _tocPages = startPages;
 
-    // ----- پاس ۲: صفحات آمار و پایانی و تعداد کل -----
-    final groupsStats = _buildGroups(articles, config,
-        info: info,
-        appLogo: appLogo,
-        rightLogo: rightLogo,
-        leftLogo: leftLogo,
-        includeImages: includeImages,
-        includeToc: includeToc,
-        template: template,
-        breaks: breaks);
+    // ----- صفحه پایان آخرین خبر (برای نشانه «ادامه خبر N» در پابرگ) -----
+    final endAll = await _probe(
+      _buildGroups(articles, config,
+          info: info,
+          appLogo: appLogo,
+          rightLogo: rightLogo,
+          leftLogo: leftLogo,
+          includeImages: includeImages,
+          includeToc: includeToc,
+          template: template,
+          breaks: breaks),
+      config,
+      reportNumber,
+    );
+
+    // نگاشت «صفحه → شماره خبر ادامه‌دار» - اگر خبری چند صفحه ادامه یابد،
+    // پابرگ آن صفحات «ادامه خبر N» نشان می‌دهد (بخش ۴ مأموریت)
+    final contMap = <int, int>{};
+    for (int p = 2; p <= endAll; p++) {
+      int lastK = -1;
+      for (int k = 0; k < articles.length; k++) {
+        if (startPages[k] > 0 && startPages[k] <= p) {
+          lastK = k;
+        } else if (startPages[k] > p) {
+          break;
+        }
+      }
+      if (lastK >= 0 && p > startPages[lastK]) {
+        contMap[p] = lastK + 1;
+      }
+    }
+
+    // ----- پاس آمار: بلوک‌های یکپارچه -----
+    // ارتفاع واقعی هر بلوک اندازه‌گیری و بر اساس فضای باقی‌مانده صفحه تصمیم
+    // گرفته می‌شود؛ در نتیجه جدول‌های آماری هرگز در محل نامناسب شکسته
+    // نمی‌شوند و چند ردیف تنها در صفحه جدید نمی‌افتند (بخش ۵ مأموریت)
+    final statsBuilders = _statsBlocks(articles);
+    final blockHeights = <double>[];
+    for (final b in statsBuilders) {
+      blockHeights.add(await _measureBlockHeight(b, config, reportNumber));
+    }
+    final statsBreaks = List<bool>.filled(statsBuilders.length, false);
+    double remaining = _contentHeight;
+    for (int k = 0; k < statsBuilders.length; k++) {
+      final h = blockHeights[k];
+      if (h > _contentHeight - 0.2) {
+        // بلوک بلندتر از یک صفحه کامل: صفحه تازه + شکست داخلی در محل منطقی
+        if (k > 0) statsBreaks[k] = true;
+        remaining = 0.2;
+      } else if (k > 0 && h > remaining) {
+        // کل بلوک به صفحه بعد منتقل می‌شود تا نشکند
+        statsBreaks[k] = true;
+        remaining = _contentHeight - h;
+      } else {
+        remaining -= h;
+      }
+    }
+
+    List<_PageGroup> statsGroupsProbe = <_PageGroup>[];
     if (includeStats && articles.isNotEmpty) {
-      groupsStats.add(_PageGroup(_statsWidgets(articles)));
+      statsGroupsProbe = _statsGroups(statsBuilders, statsBreaks);
     }
     final finalWidgets = _finalWidgets(config, info, articles, appLogo: appLogo);
-    final groupsFinal = List<_PageGroup>.from(groupsStats);
-    groupsFinal.add(_PageGroup(finalWidgets));
+    final groupsFinal = <_PageGroup>[
+      ..._buildGroups(articles, config,
+          info: info,
+          appLogo: appLogo,
+          rightLogo: rightLogo,
+          leftLogo: leftLogo,
+          includeImages: includeImages,
+          includeToc: includeToc,
+          template: template,
+          breaks: breaks),
+      ...statsGroupsProbe,
+      _PageGroup(finalWidgets),
+    ];
     final totalPages = await _probe(groupsFinal, config, reportNumber);
 
     // ----- ساخت نهایی -----
@@ -1571,19 +1735,20 @@ class PdfService {
       creator: AppConstants.appName,
     );
 
-    final realGroups = _buildGroups(articles, config,
-        info: info,
-        appLogo: appLogo,
-        rightLogo: rightLogo,
-        leftLogo: leftLogo,
-        includeImages: includeImages,
-        includeToc: includeToc,
-        template: template,
-        breaks: breaks);
-    if (includeStats && articles.isNotEmpty) {
-      realGroups.add(_PageGroup(_statsWidgets(articles)));
-    }
-    realGroups.add(_PageGroup(finalWidgets));
+    final realGroups = <_PageGroup>[
+      ..._buildGroups(articles, config,
+          info: info,
+          appLogo: appLogo,
+          rightLogo: rightLogo,
+          leftLogo: leftLogo,
+          includeImages: includeImages,
+          includeToc: includeToc,
+          template: template,
+          breaks: breaks),
+      if (includeStats && articles.isNotEmpty)
+        ..._statsGroups(statsBuilders, statsBreaks),
+      _PageGroup(finalWidgets),
+    ];
 
     for (final g in realGroups) {
       if (g.cover) {
@@ -1596,8 +1761,9 @@ class PdfService {
             margin: _contentMargin,
             maxPages: 800,
             header: (ctx) => _headerWidget(config),
-            footer: (ctx) =>
-                _footerWidget(config, reportNumber, ctx.pageNumber, totalPages),
+            footer: (ctx) => _footerWidget(
+                config, reportNumber, ctx.pageNumber, totalPages,
+                contArticleNum: contMap[ctx.pageNumber]),
             build: (ctx) => [
               for (final w in g.children)
                 pw.Directionality(textDirection: pw.TextDirection.rtl, child: w),
@@ -1617,17 +1783,63 @@ class PdfService {
       "path": outputPath,
       "pages": totalPages,
       "article_pages": startPages,
+      "article_end_page": endAll,
     };
   }
 
-  /// افزودن شبیه‌ساز شکست صفحه به آخرین گروه (فاصله ۰٫۶ + ۸ سانتی‌متر)
+  /// اندازه‌گیری ارتفاع واقعی یک بلوک با جست‌وجوی دودویی (دقت ~۰٫۱۵ سانتی‌متر).
+  /// اگر بلوک حتی به‌تنهایی در یک صفحه جا نشود، مقدار بزرگ‌تر از صفحه برمی‌گردد.
+  Future<double> _measureBlockHeight(List<pw.Widget> Function() builder,
+      DidebanPdfConfig cfg, String reportNumber) async {
+    final alone = await _probe([_PageGroup(builder())], cfg, reportNumber);
+    if (alone > 1) return _contentHeight + 10;
+    double lo = 0.0;
+    double hi = _contentHeight;
+    while (hi - lo > 0.15) {
+      final mid = (lo + hi) / 2;
+      final p = await _probe([
+        _PageGroup([
+          pw.SizedBox(height: mid * _cm),
+          ...builder(),
+        ])
+      ], cfg, reportNumber);
+      if (p > 1) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return _contentHeight - lo;
+  }
+
+  /// گروه‌های صفحه بخش آمار بر اساس تصمیم شکست بلوک‌ها
+  List<_PageGroup> _statsGroups(
+      List<List<pw.Widget> Function()> builders, List<bool> breaks) {
+    final groups = <_PageGroup>[];
+    List<pw.Widget> run = <pw.Widget>[];
+    for (int k = 0; k < builders.length; k++) {
+      if (k > 0 && k < breaks.length && breaks[k] && run.isNotEmpty) {
+        groups.add(_PageGroup(run));
+        run = <pw.Widget>[];
+      }
+      run.addAll(builders[k]());
+    }
+    if (run.isNotEmpty) groups.add(_PageGroup(run));
+    return groups;
+  }
+
+  /// افزودن شبیه‌ساز شکست صفحه به آخرین گروه.
+  /// آستانه ۴٫۶ سانتی‌متر (۰٫۶ فاصله + ۴ سانتی‌متر حداقل فضای عنوان خبر):
+  /// - مثل CondPageBreak ویندوز عمل می‌کند اما هوشمندتر؛ عنوان خبر هرگز از
+  ///   محتوای خودش جدا نمی‌شود و در عین حال فضای سفید بی‌دلیل ایجاد نمی‌شود
+  ///   (بخش ۹ مأموریت: استفاده بهینه از ارتفاع صفحه).
   void _appendBreakProbe(List<_PageGroup> groups) {
     if (groups.isNotEmpty) {
       final last = groups.removeLast();
       groups.add(_PageGroup([
         ...last.children,
         pw.SizedBox(height: 0.6 * _cm),
-        pw.SizedBox(height: 8.0 * _cm),
+        pw.SizedBox(height: 4.0 * _cm),
       ]));
     } else {
       groups.add(_PageGroup([

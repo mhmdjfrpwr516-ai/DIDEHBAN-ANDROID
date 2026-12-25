@@ -421,7 +421,10 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
       final exportDir = await DatabaseHelper.instance.exportDir();
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final reportId = result["report_id"] as int;
-      final path = "$exportDir/paishname_${reportId}_$timestamp.pdf";
+      // نام‌گذاری استاندارد و قابل جست‌وجو: Paishnameh_<شماره گزارش>_<زمان>
+      final safeNumber =
+          (result["report_number"] as String).replaceAll(RegExp(r'\s+'), '-');
+      final path = "$exportDir/Paishnameh_${safeNumber}_$timestamp.pdf";
 
       final pdfResult = await _pdfSvc.generatePaishnameh(
         articles: prepared,
