@@ -3,6 +3,7 @@
 // هر سناریو یک PDF واقعی می‌سازد و در build/pdf_sample ذخیره می‌شود
 
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dideban/services/pdf_service.dart';
@@ -19,7 +20,7 @@ DidebanArticlePdf _art({
   String? url,
   String? region,
   String? notes,
-  List<String> images = const [],
+  List<Uint8List> images = const [],
   int importance = 3,
 }) {
   return DidebanArticlePdf(
