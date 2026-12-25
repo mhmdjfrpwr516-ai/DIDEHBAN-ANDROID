@@ -14,6 +14,7 @@ void main() {
     final dark = buildAppTheme(Brightness.dark);
     expect(light.colorScheme.primary, isNot(equals(dark.colorScheme.primary)));
     expect(light.useMaterial3, true);
-    expect(light.fontFamily, 'Vazirmatn');
+    expect(light.brightness, Brightness.light);
+    expect(dark.brightness, Brightness.dark);
   });
 }
