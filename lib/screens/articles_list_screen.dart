@@ -83,7 +83,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Column(
+    return Scaffold(body: Column(
       children: [
         // نوار جست‌وجو و فیلترها
         Container(
@@ -212,6 +212,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
                     ),
         ),
       ],
+      ),
       // دکمه ثبت خبر جدید
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {

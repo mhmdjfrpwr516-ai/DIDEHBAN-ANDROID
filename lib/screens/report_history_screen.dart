@@ -161,7 +161,7 @@ class _ReportHistoryScreenState extends State<ReportHistoryScreen> {
                             const SizedBox(height: 6),
                             Text(
                               "تاریخ گزارش: ${jalaliStr(DateTime.tryParse(r.reportDate))}"
-                              " | بازه: ${jalaliStr(DateTime.tryParse(r.periodStart))} تا ${jalaliStr(DateTime.tryParse(r.periodEnd))}",
+                              " | بازه: ${jalaliStr(DateTime.tryParse(r.periodStart ?? ""))} تا ${jalaliStr(DateTime.tryParse(r.periodEnd ?? ""))}",
                               textDirection: TextDirection.rtl,
                               style: const TextStyle(
                                 fontFamily: 'Vazirmatn',

@@ -5,6 +5,7 @@
 /// انتخاب سریع (همه/تأییدشده‌ها/در بازه)، شمارنده انتخاب، تأیید نهایی
 
 import 'package:flutter/material.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import '../core/constants.dart';
 import '../core/jalali.dart';
 import '../core/theme.dart';
@@ -484,8 +485,9 @@ class _ArticleSelectorScreenState extends State<ArticleSelectorScreen> {
             ),
           ),
         ],
-        // دکمه تأیید شناور پایین
-        bottomNavigationBar: SafeArea(
+      ),
+      // دکمه تأیید شناور پایین
+      bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: ElevatedButton.icon(
@@ -503,7 +505,6 @@ class _ArticleSelectorScreenState extends State<ArticleSelectorScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 

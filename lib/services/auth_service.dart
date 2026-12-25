@@ -3,7 +3,7 @@
 /// هش گذرواژه با SHA-256 + نمک (سازگار با معماری ویندوزی از نظر منطق)
 
 import 'dart:convert';
-import 'dart:crypto' as crypto;
+import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/database.dart';
 import '../core/constants.dart';
@@ -14,7 +14,7 @@ class AuthService {
   Future<Database> get _db => DatabaseHelper.instance.database;
 
   String _hash(String password, String salt) {
-    return crypto.sha256.convert(utf8.encode("$salt:$password")).toString();
+    return sha256.convert(utf8.encode("$salt:$password")).toString();
   }
 
   /// ورود کاربر - متناظر authenticate

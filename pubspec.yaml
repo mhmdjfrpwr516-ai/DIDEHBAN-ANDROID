@@ -14,6 +14,8 @@ dependencies:
   path: ^1.9.0
   path_provider: ^2.1.4
   shared_preferences: ^2.3.2
+  # هش گذرواژه
+  crypto: ^3.0.3
   # تولید PDF فارسی
   pdf: ^3.11.1
   # اشتراک‌گذاری فایل خروجی

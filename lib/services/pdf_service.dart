@@ -37,7 +37,7 @@ class PdfService {
       font: bold ? _fontBold : (medium ? _fontMedium : _fontRegular),
       fontSize: fontSize,
       color: color ?? const PdfColor.fromInt(AppColors.darkGray),
-      lineHeight: lineHeight,
+      height: lineHeight,
     );
   }
 
@@ -239,7 +239,7 @@ class PdfService {
               ),
             ]),
           ),
-          build: (ctx) => pw.Directionality(
+          build: (ctx) => [pw.Directionality(
             textDirection: pw.TextDirection.rtl,
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -336,7 +336,7 @@ class PdfService {
                 ],
               ],
             ),
-          ),
+          )],
         ),
       );
     }
