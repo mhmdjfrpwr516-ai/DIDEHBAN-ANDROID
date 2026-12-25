@@ -1056,6 +1056,7 @@ class PdfService {
     }
 
     return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         pw.Text("سهم هر دسته‌بندی از کل اخبار گزارش",
             textAlign: pw.TextAlign.center,
@@ -1375,7 +1376,14 @@ class PdfService {
         textAlign: pw.TextAlign.center,
         style: _style(fontSize: 9, color: _cGray)));
 
-    return widgets;
+    // همه عناصر صفحه پایانی در یک Column تمام‌عرض (stretc‌h) تا وسط‌چین
+    // واقعی مثل نسخه ویندوز رعایت شود (رفتار shrink-wrap در RTL اصلاح می‌شود)
+    return [
+      pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: widgets,
+      ),
+    ];
   }
 
   // ------------------------------------------------------------------
