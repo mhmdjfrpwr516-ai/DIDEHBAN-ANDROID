@@ -291,7 +291,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                 _settingsTile(
                   icon: Icons.badge_outlined,
                   title: "نام واحد سازمانی",
-                  subtitle: _val("unit_name", "واحد پایش اخبار شهرستان خوی"),
+                  subtitle: Text(_val("unit_name", "واحد پایش اخبار شهرستان خوی"),
+                      style: const TextStyle(fontFamily: vazir, fontSize: 12)),
                   onTap: () =>
                       _editField("unit_name", "نام واحد سازمانی",
                           def: "واحد پایش اخبار شهرستان خوی"),
@@ -300,15 +301,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                 _settingsTile(
                   icon: Icons.title,
                   title: "عنوان پایش‌نامه",
-                  subtitle: _val("report_title", "پایش‌نامه خبری"),
+                  subtitle: Text(_val("report_title", "پایش‌نامه خبری"),
+                      style: const TextStyle(fontFamily: vazir, fontSize: 12)),
                   onTap: () => _editField("report_title", "عنوان پایش‌نامه",
                       def: "پایش‌نامه خبری"),
                 ),
                 _divider(),
                 _settingsTile(
-                  icon: Icons.header_text,
+                  icon: Icons.subject,
                   title: "متن سربرگ صفحات",
-                  subtitle: _val("report_header_text", AppConstants.appTitle),
+                  subtitle: Text(_val("report_header_text", AppConstants.appTitle),
+                      style: const TextStyle(fontFamily: vazir, fontSize: 12)),
                   onTap: () => _editField("report_header_text", "متن سربرگ",
                       def: AppConstants.appTitle),
                 ),
@@ -316,7 +319,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                 _settingsTile(
                   icon: Icons.subtitles_outlined,
                   title: "متن پابرگ صفحات",
-                  subtitle: _val("report_footer_text", "نرم‌افزار دیده‌بان"),
+                  subtitle: Text(_val("report_footer_text", "نرم‌افزار دیده‌بان"),
+                      style: const TextStyle(fontFamily: vazir, fontSize: 12)),
                   onTap: () => _editField("report_footer_text", "متن پابرگ",
                       def: "نرم‌افزار دیده‌بان"),
                 ),

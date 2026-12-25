@@ -379,8 +379,8 @@ class _SourceFormDialogState extends State<_SourceFormDialog> {
               ),
               TextFormField(
                 controller: _desc,
-                decoration: const InputDecoration(
-                    labelText: "توضیحات", maxLines: 2),
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: "توضیحات"),
               ),
               const SizedBox(height: 12),
               Row(

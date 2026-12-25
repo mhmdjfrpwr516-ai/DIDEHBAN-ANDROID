@@ -4,6 +4,7 @@
 
 import '../core/constants.dart';
 import '../core/jalali.dart';
+import '../models/models.dart';
 import 'article_service.dart';
 
 class AnalysisService {
@@ -27,7 +28,7 @@ class AnalysisService {
     final counter = <String, int>{};
     for (final a in articles) {
       final text = [
-        a.title ?? "",
+        a.title,
         a.summary ?? "",
         a.keywords ?? "",
       ].join(" ");
@@ -37,7 +38,7 @@ class AnalysisService {
     }
     final words = counter.entries.where((e) => e.value >= 2).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final total = words.fold<int>(0, (s, e) => s + e.value) ?? 1;
+    final total = words.fold<int>(0, (s, e) => s + e.value);
     if (total == 0) return [];
     return words
         .take(limit)

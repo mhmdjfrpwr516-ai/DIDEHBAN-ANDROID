@@ -132,7 +132,7 @@ class PdfService {
   bool _fontsLoaded = false;
 
   // ابعاد صفحه و حاشیه‌ها - متناظر ثابت‌های ویندوز
-  static const pw.PdfPageFormat _pageFormat = pw.PdfPageFormat.a4;
+  static const PdfPageFormat _pageFormat = PdfPageFormat.a4;
   static final pw.EdgeInsets _contentMargin = pw.EdgeInsets.fromLTRB(
       2.0 * _cm, 2.5 * _cm, 2.0 * _cm, 2.0 * _cm);
   static double get _contentWidth => _pageFormat.width - 4.0 * _cm;
