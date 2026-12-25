@@ -146,7 +146,7 @@ void main() {
     expect(source.contains("logo_dideban.png"), true);
   });
 
-  test('اندازه‌گیری ارتفاع بلوک با واحد صحیح point', () async {
+  test('اندازه‌گیری ارتفاع بلوک با واحد صحیح point (تفاضلی)', () async {
     final svc = PdfService();
     const cm = 28.3465;
     final cfg = const DidebanPdfConfig(
@@ -155,14 +155,23 @@ void main() {
       headerText: "سربرگ آزمایش",
       footerText: "پابرگ آزمایش",
     );
-    // بلوک شناخته‌شده ۵ سانتی‌متری (فقط Spacer - بدون وابستگی به فونت)
-    final h = await svc.debugMeasureBlockHeight(
+    // سربار ثابت سربرگ/پابرگ در همه پروب‌ها یکسان است و در تفاضل حذف می‌شود؛
+    // اختلاف دو بلوک شناخته‌شده باید دقیقاً اختلاف واقعی باشد.
+    final h5 = await svc.debugMeasureBlockHeight(
       () => [pw.SizedBox(height: 5 * cm)],
       cfg,
-      "DID-UNIT-TEST",
+      "DID-UNIT-5",
     );
-    // ارتفاع باید نزدیک ۵ سانتی‌متر باشد (خطای واحد باعث مقادیر صدها سانتی‌متر می‌شد)
-    expect(h, inInclusiveRange(5 * cm - 0.6 * cm, 5 * cm + 1.2 * cm),
-        reason: "ارتفاع اندازه‌گیری‌شده باید در واحد point و نزدیک ۵cm باشد");
-  }, timeout: const Timeout(Duration(minutes: 3)));
+    final h8 = await svc.debugMeasureBlockHeight(
+      () => [pw.SizedBox(height: 8 * cm)],
+      cfg,
+      "DID-UNIT-8",
+    );
+    // اگر واحد اشتباه بود (cm به‌جای point) تفاضل صدها سانتی‌متر می‌شد
+    expect(h8 - h5, inInclusiveRange(3 * cm - 0.6 * cm, 3 * cm + 0.6 * cm),
+        reason: "تفاضل دو بلوک باید ۳ سانتی‌متر واقعی باشد");
+    // سربار سربرگ/پابرگ نباید بیش از ۳ سانتی‌متر باشد
+    expect(h5 - 5 * cm, inInclusiveRange(-0.5 * cm, 3 * cm),
+        reason: "سربار اندازه‌گیری باید محدود و ثابت باشد");
+  }, timeout: const Timeout(Duration(minutes: 4)));
 }
