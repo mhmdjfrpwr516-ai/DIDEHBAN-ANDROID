@@ -4,6 +4,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:dideban/services/pdf_service.dart';
 
 void main() {
@@ -144,4 +145,31 @@ void main() {
     expect(source.contains("دیده‌بان"), true);
     expect(source.contains("logo_dideban.png"), true);
   });
+
+  test('اندازه‌گیری ارتفاع بلوک با واحد صحیح point', () async {
+    final svc = PdfService();
+    const cm = 28.3465;
+    final cfg = const DidebanPdfConfig(
+      unitName: "واحد آزمایشی",
+      organizationName: "سازمان",
+      headerText: "سربرگ آزمایش",
+      footerText: "پابرگ آزمایش",
+    );
+    // بلوک شناخته‌شده ۵ سانتی‌متری + عنوان کوچک
+    final h = await svc.debugMeasureBlockHeight(
+      () => [
+        pw.SizedBox(height: 5 * cm),
+        pw.Directionality(
+          textDirection: pw.TextDirection.rtl,
+          child: pw.Text("بلوک آزمایشی",
+              style: pw.TextStyle(fontSize: 10)),
+        ),
+      ],
+      cfg,
+      "DID-UNIT-TEST",
+    );
+    // ارتفاع باید نزدیک ۵ سانتی‌متر باشد (خطای واحد باعث مقادیر صدها سانتی‌متر می‌شد)
+    expect(h, inInclusiveRange(5 * cm - 0.6 * cm, 5 * cm + 1.2 * cm),
+        reason: "ارتفاع اندازه‌گیری‌شده باید در واحد point و نزدیک ۵cm باشد");
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

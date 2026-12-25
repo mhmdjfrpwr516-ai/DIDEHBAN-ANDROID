@@ -1789,28 +1789,37 @@ class PdfService {
 
   /// اندازه‌گیری ارتفاع واقعی یک بلوک با جست‌وجوی دودویی (دقت ~۰٫۱۵ سانتی‌متر).
   /// اگر بلوک حتی به‌تنهایی در یک صفحه جا نشود، مقدار بزرگ‌تر از صفحه برمی‌گردد.
+  /// ورودی و خروجی برحسب point است؛ جست‌وجوی دودویی برحسب سانتی‌متر انجام می‌شود.
   Future<double> _measureBlockHeight(List<pw.Widget> Function() builder,
       DidebanPdfConfig cfg, String reportNumber) async {
     final alone = await _probe([_PageGroup(builder())], cfg, reportNumber);
     if (alone > 1) return _contentHeight + 10;
-    double lo = 0.0;
-    double hi = _contentHeight;
-    while (hi - lo > 0.15) {
-      final mid = (lo + hi) / 2;
+    // جست‌وجوی دودویی برحسب سانتی‌متر (حد بالا = ارتفاع مفید صفحه)
+    double loCm = 0.0;
+    double hiCm = _contentHeight / _cm;
+    while (hiCm - loCm > 0.15) {
+      final midCm = (loCm + hiCm) / 2;
       final p = await _probe([
         _PageGroup([
-          pw.SizedBox(height: mid * _cm),
+          pw.SizedBox(height: midCm * _cm),
           ...builder(),
         ])
       ], cfg, reportNumber);
       if (p > 1) {
-        hi = mid;
+        hiCm = midCm;
       } else {
-        lo = mid;
+        loCm = midCm;
       }
     }
-    return _contentHeight - lo;
+    return _contentHeight - loCm * _cm;
   }
+
+  /// اندازه‌گیری ارتفاع بلوک (نمایش عمومی برای تست واحدها)
+  Future<double> debugMeasureBlockHeight(
+          List<pw.Widget> Function() builder,
+          DidebanPdfConfig cfg,
+          String reportNumber) =>
+      _measureBlockHeight(builder, cfg, reportNumber);
 
   /// گروه‌های صفحه بخش آمار بر اساس تصمیم شکست بلوک‌ها
   List<_PageGroup> _statsGroups(
