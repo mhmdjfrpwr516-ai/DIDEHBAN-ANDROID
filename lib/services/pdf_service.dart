@@ -300,12 +300,16 @@ class PdfService {
 
   pw.Widget _flagStrip(double height) {
     final h = height / 3.0;
-    return pw.Column(
-      children: [
-        pw.Container(height: h, color: _cFlagGreen),
-        pw.Container(height: h, color: _cWhite),
-        pw.Container(height: h, color: _cFlagRed),
-      ],
+    return pw.SizedBox(
+      width: double.infinity,
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Container(height: h, color: _cFlagGreen),
+          pw.Container(height: h, color: _cWhite),
+          pw.Container(height: h, color: _cFlagRed),
+        ],
+      ),
     );
   }
 
@@ -313,8 +317,10 @@ class PdfService {
   pw.Widget _headerWidget(DidebanPdfConfig cfg) {
     final logo = _headerLogo;
     final children = <pw.Widget>[
-      pw.Container(height: 0.5 * _cm, color: _cPrimary),
-      pw.Container(height: 0.1 * _cm, color: _cAccent),
+      pw.Container(
+          width: double.infinity, height: 0.5 * _cm, color: _cPrimary),
+      pw.Container(
+          width: double.infinity, height: 0.1 * _cm, color: _cAccent),
     ];
     if (cfg.includeIranianFlag) {
       children.add(_flagStrip(0.24 * _cm));
@@ -339,7 +345,9 @@ class PdfService {
         ),
       ),
     );
-    return pw.Column(children: children);
+    return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: children);
   }
 
   /// پابرگ صفحات داخلی - متناظر _draw_footer ویندوز («صفحه X از Y»)
@@ -479,8 +487,10 @@ class PdfService {
       children: [
         // ===== نوار بالایی سرمه‌ای =====
         pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
             pw.Container(
+              width: double.infinity,
               height: 7.5 * _cm,
               color: _cPrimary,
               child: pw.Column(
@@ -574,10 +584,12 @@ class PdfService {
         ),
         // ===== نوار پایانی سرمه‌ای =====
         pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
             if (cfg.includeIranianFlag) _flagStrip(0.3 * _cm),
             pw.Container(height: 0.15 * _cm, color: _cAccent),
             pw.Container(
+              width: double.infinity,
               height: 3.2 * _cm,
               color: _cPrimary,
               child: pw.Column(
