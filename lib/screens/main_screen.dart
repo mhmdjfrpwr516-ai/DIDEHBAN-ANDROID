@@ -1,14 +1,13 @@
 /// screens/main_screen.dart
 /// صفحه اصلی با ناوبری پایین - متناظر MainWindow نسخه ویندوز
-/// زبانه‌ها: داشبورد، اخبار، آرشیو، پایش‌نامه، تنظیمات
+/// زبانه‌ها: داشبورد، اخبار، پایش‌نامه، بیشتر (بقیه ماژول‌ها در «بیشتر»)
 
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import 'dashboard_screen.dart';
 import 'articles_list_screen.dart';
-import 'archive_screen.dart';
 import 'report_generator_screen.dart';
-import 'settings_screen.dart';
+import 'more_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -23,9 +22,8 @@ class _MainScreenState extends State<MainScreen> {
   final _tabs = const [
     DashboardScreen(),
     ArticlesListScreen(),
-    ArchiveScreen(),
     ReportGeneratorScreen(),
-    SettingsScreen(),
+    MoreScreen(),
   ];
 
   @override
@@ -57,16 +55,25 @@ class _MainScreenState extends State<MainScreen> {
         onTap: (i) => setState(() => _index = i),
         selectedFontSize: 11.5,
         unselectedFontSize: 11,
-        selectedItemColor: const Color(AppColors.primary),
-        unselectedItemColor: const Color(AppColors.mediumGray),
         selectedLabelStyle: const TextStyle(fontFamily: 'Vazirmatn'),
         unselectedLabelStyle: const TextStyle(fontFamily: 'Vazirmatn'),
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.dashboard_outlined), activeIcon: Icon(Icons.dashboard), label: "داشبورد"),
-          BottomNavigationBarItem(icon: Icon(Icons.article_outlined), activeIcon: Icon(Icons.article), label: "اخبار"),
-          BottomNavigationBarItem(icon: Icon(Icons.search_outlined), activeIcon: Icon(Icons.search), label: "آرشیو"),
-          BottomNavigationBarItem(icon: Icon(Icons.picture_as_pdf_outlined), activeIcon: Icon(Icons.picture_as_pdf), label: "پایش‌نامه"),
-          BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), activeIcon: Icon(Icons.settings), label: "تنظیمات"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard_outlined),
+              activeIcon: Icon(Icons.dashboard),
+              label: "داشبورد"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.article_outlined),
+              activeIcon: Icon(Icons.article),
+              label: "اخبار"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.picture_as_pdf_outlined),
+              activeIcon: Icon(Icons.picture_as_pdf),
+              label: "پایش‌نامه"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.apps_outlined),
+              activeIcon: Icon(Icons.apps),
+              label: "بیشتر"),
         ],
       ),
     );
@@ -79,11 +86,9 @@ class _MainScreenState extends State<MainScreen> {
       case 1:
         return "مدیریت اخبار";
       case 2:
-        return "آرشیو و جست‌وجو";
-      case 3:
         return "تولید پایش‌نامه";
-      case 4:
-        return "تنظیمات";
+      case 3:
+        return "بخش‌های سامانه";
     }
     return AppConstants.appTitle;
   }

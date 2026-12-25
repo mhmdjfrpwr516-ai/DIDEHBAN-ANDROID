@@ -1,7 +1,7 @@
 name: dideban
 description: "دیده‌بان - سامانه رصد و پایش و اثرسنجی شهرستان خوی (نسخه اندروید)"
 publish_to: "none"
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -26,6 +26,9 @@ dependencies:
   shamsi_date: ^1.0.4
   # نمودارهای داشبورد
   fl_chart: ^0.68.0
+  # پشتیبان‌گیری (zip) و انتخاب فایل بازیابی
+  archive: ^3.6.1
+  file_picker: ^8.1.2
   cupertino_icons: ^1.0.8
 
 dev_dependencies:

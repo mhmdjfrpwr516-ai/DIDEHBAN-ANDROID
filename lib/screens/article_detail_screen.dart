@@ -4,6 +4,7 @@
 
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/constants.dart';
 import '../core/jalali.dart';
 import '../core/theme.dart';
@@ -21,8 +22,10 @@ class ArticleDetailScreen extends StatefulWidget {
 
 class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   final ArticleService _svc = ArticleService();
+  final _internalCtrl = TextEditingController();
   Article? _article;
   bool _loading = true;
+  bool _showInternalNotes = false;
 
   @override
   void initState() {
@@ -30,13 +33,66 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _internalCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final a = await _svc.getById(widget.articleId);
+    if (a != null) {
+      await _svc.incrementView(widget.articleId);
+      a.viewCount++;
+      _internalCtrl.text = a.internalNotes ?? "";
+    }
     if (!mounted) return;
     setState(() {
       _article = a;
       _loading = false;
     });
+  }
+
+  Future<void> _toggleImportant() async {
+    final a = _article!;
+    await _svc.toggleImportant(a.id!, !a.isImportant);
+    await _load();
+  }
+
+  void _shareArticle(Article a) {
+    final text = StringBuffer()
+      ..writeln(a.title)
+      ..writeln("")
+      ..writeln(a.summary?.isNotEmpty == true ? a.summary! : a.content)
+      ..writeln("")
+      ..writeln("منبع: ${a.sourceName ?? "—"}");
+    if ((a.sourceUrl ?? "").trim().isNotEmpty) {
+      text.writeln("لینک: ${a.sourceUrl}");
+    }
+    text.writeln("${AppConstants.appName} - ${AppConstants.appTitle}");
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("متن خبر آماده اشتراک‌گذاری است.")),
+    );
+    // اشتراک‌گذاری با share_plus در صفحه پایش‌نامه استفاده می‌شود؛
+    // اینجا کپی ساده متن به حافظه
+    Clipboard.setData(ClipboardData(text: text.toString()));
+  }
+
+  void _showImageFullScreen(String path) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          iconTheme: const IconThemeData(color: Colors.white),
+        ),
+        body: Center(
+          child: InteractiveViewer(
+            child: Image.file(File(path), fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    ));
   }
 
   Future<void> _setStatus(String status) async {
@@ -143,6 +199,21 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
       appBar: AppBar(
         title: const Text("جزئیات خبر", textDirection: TextDirection.rtl),
         actions: [
+          // علامت خبر مهم
+          IconButton(
+            icon: Icon(a.isImportant ? Icons.star : Icons.star_border,
+                color: a.isImportant
+                    ? const Color(AppColors.accent)
+                    : const Color(AppColors.white)),
+            tooltip: "خبر مهم",
+            onPressed: _toggleImportant,
+          ),
+          // اشتراک‌گذاری متن
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            tooltip: "اشتراک‌گذاری",
+            onPressed: () => _shareArticle(a),
+          ),
           // ویرایش
           IconButton(
             icon: const Icon(Icons.edit),
@@ -196,10 +267,12 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                   _metaRow("دسته‌بندی", a.categoryName ?? "-", Icons.category_outlined),
                   _metaRow(
                       "محدوده", geoScopes[a.geoScope] ?? a.geoScope ?? "-", Icons.public),
+                  _metaRow("منطقه", a.regionName ?? "-", Icons.map_outlined),
                   _metaRow("محل", a.locationName ?? "-", Icons.location_on_outlined),
                   _metaRow("تاریخ انتشار", jalaliStr(a.publishedAt), Icons.calendar_today),
                   _metaRow("تاریخ ثبت", jalaliStr(a.registeredAt), Icons.schedule),
                   _metaRow("اهمیت", toPersianDigits("${a.importance}") + " از ۵", Icons.priority_high),
+                  _metaRow("بازدید", toPersianDigits(a.viewCount.toString()), Icons.visibility_outlined),
                 ],
               ),
             ),
@@ -222,20 +295,54 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                   .toList(),
             ),
           ],
-          // تصویر
-          if (a.imagePath != null &&
-              a.imagePath!.isNotEmpty &&
-              File(a.imagePath!).existsSync()) ...[
+          // تصاویر خبر (چندتصویری)
+          if (a.imagesList.isNotEmpty) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.file(
-                File(a.imagePath!),
-                width: double.infinity,
-                height: 200,
-                fit: BoxFit.cover,
+            SizedBox(
+              height: 190,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: a.imagesList.length,
+                itemBuilder: (ctx, i) {
+                  final path = a.imagesList[i];
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: InkWell(
+                      onTap: () => _showImageFullScreen(path),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: File(path).existsSync()
+                            ? Image.file(File(path),
+                                height: 190, width: 260, fit: BoxFit.cover)
+                            : Container(
+                                width: 260,
+                                color: const Color(AppColors.lightGray),
+                                child: const Icon(Icons.broken_image, size: 36),
+                              ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
+            if ((a.sourceUrl ?? "").trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(Icons.link, size: 14, color: Color(AppColors.secondary)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(a.sourceUrl!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontFamily: vazir,
+                            fontSize: 11.5,
+                            color: Color(AppColors.secondary))),
+                  ),
+                ],
+              ),
+            ],
           ],
           // خلاصه
           if (a.summary != null && a.summary!.trim().isNotEmpty) ...[
@@ -264,9 +371,9 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(AppColors.white),
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(AppColors.border)),
+              border: Border.all(color: Theme.of(context).dividerColor),
             ),
             child: Text(
               a.content,
@@ -311,6 +418,51 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                 a.reviewComment!,
                 textDirection: TextDirection.rtl,
                 style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13, height: 1.8),
+              ),
+            ),
+          ],
+          // یادداشت داخلی (فقط همکاران)
+          const SizedBox(height: 14),
+          InkWell(
+            onTap: () => setState(() => _showInternalNotes = !_showInternalNotes),
+            child: Row(
+              children: [
+                Icon(
+                  _showInternalNotes
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 18,
+                  color: const Color(AppColors.mediumGray),
+                ),
+                const SizedBox(width: 6),
+                _sectionTitle("یادداشت داخلی (فقط همکاران)"),
+              ],
+            ),
+          ),
+          if (_showInternalNotes) ...[
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _internalCtrl,
+              textDirection: TextDirection.rtl,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                  hintText: "یادداشت داخلی برای همکاران ثبت کنید…"),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  await _svc.saveInternalNotes(a.id!, _internalCtrl.text);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text("یادداشت داخلی ذخیره شد.")));
+                    _load();
+                  }
+                },
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text("ذخیره یادداشت داخلی",
+                    style: TextStyle(fontFamily: vazir, fontSize: 13)),
               ),
             ),
           ],

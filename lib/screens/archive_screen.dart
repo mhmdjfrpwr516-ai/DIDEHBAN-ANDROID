@@ -9,6 +9,7 @@ import '../core/jalali.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/article_service.dart';
+import '../services/entity_service.dart';
 import 'article_detail_screen.dart';
 
 class ArchiveScreen extends StatefulWidget {
@@ -25,7 +26,10 @@ class _ArchiveScreenState extends State<ArchiveScreen>
 
   List<Article> _results = [];
   List<Category> _categories = [];
+  List<Region> _regions = [];
   int? _categoryId;
+  int? _regionId;
+  bool _onlyImportant = false;
   String? _status;
   DateTime? _fromDate;
   DateTime? _toDate;
@@ -43,8 +47,12 @@ class _ArchiveScreenState extends State<ArchiveScreen>
 
   Future<void> _loadBase() async {
     final cats = await _svc.getCategories();
+    final regions = await EntityService().getRegions();
     if (!mounted) return;
-    setState(() => _categories = cats);
+    setState(() {
+      _categories = cats;
+      _regions = regions;
+    });
   }
 
   Future<void> _search() async {
@@ -53,7 +61,9 @@ class _ArchiveScreenState extends State<ArchiveScreen>
       final results = await _svc.searchArticles(
         keyword: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
         categoryId: _categoryId,
+        regionId: _regionId,
         status: _status,
+        onlyImportant: _onlyImportant ? true : null,
         dateFrom: _fromDate,
         dateTo: _toDate,
         onlyActive: true,
@@ -214,6 +224,39 @@ class _ArchiveScreenState extends State<ArchiveScreen>
                       ],
                       onChanged: (v) => setState(() => _status = v),
                     ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // منطقه و علامت مهم
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int?>(
+                      value: _regionId,
+                      isDense: true,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: "منطقه", isDense: true),
+                      items: [
+                        const DropdownMenuItem(value: null, child: Text("همه مناطق", textDirection: TextDirection.rtl)),
+                        ..._regions.map((r) => DropdownMenuItem(
+                              value: r.id,
+                              child: Text(r.name,
+                                  textDirection: TextDirection.rtl,
+                                  style: const TextStyle(fontSize: 11.5)),
+                            )),
+                      ],
+                      onChanged: (v) => setState(() => _regionId = v),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: const Text("فقط مهم",
+                        style: TextStyle(fontFamily: vazir, fontSize: 11.5)),
+                    selected: _onlyImportant,
+                    onSelected: (v) => setState(() => _onlyImportant = v),
+                    avatar: const Icon(Icons.star,
+                        size: 14, color: Color(AppColors.accent)),
                   ),
                 ],
               ),

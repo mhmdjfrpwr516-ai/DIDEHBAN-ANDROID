@@ -3,6 +3,7 @@
 /// جست‌وجو + فیلتر دسته/وضعیت + کارت خبر با نشان وضعیت + FAB ثبت خبر
 
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import '../core/jalali.dart';
@@ -29,6 +30,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
   String? _filterCategory; // int? در عمل
   int? _filterCategoryId;
   String? _filterStatus;
+  bool _onlyImportant = false;
   bool _loading = false;
   Timer? _debounce;
 
@@ -57,6 +59,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
         keyword: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
         categoryId: _filterCategoryId,
         status: _filterStatus,
+        onlyImportant: _onlyImportant ? true : null,
         onlyActive: true,
         limit: 500,
       );
@@ -87,7 +90,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
       children: [
         // نوار جست‌وجو و فیلترها
         Container(
-          color: const Color(AppColors.white),
+          color: Theme.of(context).cardColor,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             children: [
@@ -104,6 +107,19 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
               const SizedBox(height: 8),
               Row(
                 children: [
+                  // فیلتر فقط اخبار مهم
+                  FilterChip(
+                    label: const Text("فقط مهم",
+                        style: TextStyle(fontFamily: vazir, fontSize: 12)),
+                    selected: _onlyImportant,
+                    onSelected: (v) {
+                      setState(() => _onlyImportant = v);
+                      _load();
+                    },
+                    avatar: const Icon(Icons.star,
+                        size: 15, color: Color(AppColors.accent)),
+                  ),
+                  const SizedBox(width: 8),
                   // فیلتر دسته‌بندی
                   Expanded(
                     child: DropdownButtonFormField<String>(
@@ -160,7 +176,9 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
         ),
         // تعداد نتایج
         Container(
-          color: const Color(AppColors.rowAlt),
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Theme.of(context).cardColor
+              : const Color(AppColors.rowAlt),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: Row(
             children: [
@@ -233,6 +251,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
   }
 
   Widget _articleCard(Article a) {
+    final firstImg = a.imagesList.isNotEmpty ? a.imagesList.first : null;
     return Card(
       margin: EdgeInsets.zero,
       child: InkWell(
@@ -251,6 +270,14 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (firstImg != null && File(firstImg).existsSync()) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(File(firstImg),
+                          width: 62, height: 62, fit: BoxFit.cover),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Text(
                       a.title,
@@ -267,7 +294,25 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  StatusBadge(status: a.status),
+                  Column(
+                    children: [
+                      StatusBadge(status: a.status),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          await _svc.toggleImportant(a.id!, !a.isImportant);
+                          _load();
+                        },
+                        child: Icon(
+                          a.isImportant ? Icons.star : Icons.star_border,
+                          size: 22,
+                          color: a.isImportant
+                              ? const Color(AppColors.accent)
+                              : const Color(AppColors.mediumGray),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
               const SizedBox(height: 8),

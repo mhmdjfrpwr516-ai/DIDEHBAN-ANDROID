@@ -11,11 +11,13 @@ import '../models/models.dart';
 class ArticleService {
   Future<Database> get _db => DatabaseHelper.instance.database;
 
-  /// جست‌وجوی پیشرفته اخبار - متناظر search_advanced
+  /// جست‌وجوی پیشرفته اخبار - متناظر search_advanced (شامل منطقه و منبع)
   Future<List<Article>> searchArticles({
     String? keyword,
     int? categoryId,
+    int? regionId,
     String? status,
+    bool? onlyImportant,
     List<int>? ids,
     DateTime? dateFrom,
     DateTime? dateTo,
@@ -36,17 +38,26 @@ class ArticleService {
 
     if (keyword != null && keyword.trim().isNotEmpty) {
       final pat = "%${keyword.trim()}%";
+      // جست‌وجو در متن کامل: عنوان، خلاصه، متن، منبع، کلیدواژه، منطقه
       where.add(
-          "(a.title LIKE ? OR a.summary LIKE ? OR a.content LIKE ? OR a.source_name LIKE ? OR a.keywords LIKE ? OR a.location_name LIKE ?)");
-      args.addAll([pat, pat, pat, pat, pat, pat]);
+          "(a.title LIKE ? OR a.summary LIKE ? OR a.content LIKE ? OR a.source_name LIKE ? OR a.keywords LIKE ? OR a.location_name LIKE ? OR r.name LIKE ?)");
+      args.addAll([pat, pat, pat, pat, pat, pat, pat]);
     }
     if (categoryId != null) {
       where.add("a.category_id = ?");
       args.add(categoryId);
     }
+    if (regionId != null) {
+      where.add("a.region_id = ?");
+      args.add(regionId);
+    }
     if (status != null) {
       where.add("a.status = ?");
       args.add(status);
+    }
+    if (onlyImportant != null) {
+      where.add("a.is_important = ?");
+      args.add(onlyImportant ? 1 : 0);
     }
     if (dateFrom != null) {
       where.add("a.published_at >= ?");
@@ -59,9 +70,10 @@ class ArticleService {
     }
 
     final sql = """
-      SELECT a.*, c.name AS category_name
+      SELECT a.*, c.name AS category_name, g.name AS region_name
       FROM articles a
       LEFT JOIN categories c ON c.id = a.category_id
+      LEFT JOIN regions g ON g.id = a.region_id
       ${where.isEmpty ? "" : "WHERE ${where.join(' AND ')}"}
       ORDER BY COALESCE(a.published_at, a.registered_at) DESC
       LIMIT ? OFFSET ?
@@ -77,11 +89,20 @@ class ArticleService {
   Future<Article?> getById(int id) async {
     final db = await _db;
     final rows = await db.rawQuery("""
-      SELECT a.*, c.name AS category_name
-      FROM articles a LEFT JOIN categories c ON c.id = a.category_id
+      SELECT a.*, c.name AS category_name, g.name AS region_name
+      FROM articles a
+      LEFT JOIN categories c ON c.id = a.category_id
+      LEFT JOIN regions g ON g.id = a.region_id
       WHERE a.id = ?
     """, [id]);
     return rows.isEmpty ? null : Article.fromMap(rows.first);
+  }
+
+  /// افزایش شمارش مشاهده
+  Future<void> incrementView(int id) async {
+    final db = await _db;
+    await db.rawUpdate(
+        "UPDATE articles SET view_count = COALESCE(view_count,0) + 1 WHERE id = ?", [id]);
   }
 
   /// افزودن خبر جدید (متناظر create_article) - برگشت شناسه یا خطا
@@ -99,17 +120,21 @@ class ArticleService {
       "summary": a.summary,
       "content": a.content,
       "source_name": a.sourceName,
+      "source_id": a.sourceId,
       "source_url": a.sourceUrl,
       "published_at": a.publishedAt != null ? dbDateTime(a.publishedAt!) : null,
       "registered_at": dbDateTime(now),
       "category_id": a.categoryId,
       "geo_scope": a.geoScope,
       "location_name": a.locationName,
+      "region_id": a.regionId,
       "keywords": a.keywords,
       "image_path": a.imagePath,
       "additional_notes": a.additionalNotes,
+      "internal_notes": a.internalNotes,
       "status": a.status,
       "importance": a.importance,
+      "is_important": a.isImportant ? 1 : 0,
       "user_id": userId,
       "view_count": 0,
       "is_active": 1,
@@ -133,16 +158,20 @@ class ArticleService {
         "summary": a.summary,
         "content": a.content,
         "source_name": a.sourceName,
+        "source_id": a.sourceId,
         "source_url": a.sourceUrl,
         "published_at": a.publishedAt != null ? dbDateTime(a.publishedAt!) : null,
         "category_id": a.categoryId,
         "geo_scope": a.geoScope,
         "location_name": a.locationName,
+        "region_id": a.regionId,
         "keywords": a.keywords,
         "image_path": a.imagePath,
         "additional_notes": a.additionalNotes,
+        "internal_notes": a.internalNotes,
         "status": a.status,
         "importance": a.importance,
+        "is_important": a.isImportant ? 1 : 0,
         "updated_at": dbDateTime(DateTime.now()),
       },
       where: "id = ?",
@@ -162,16 +191,40 @@ class ArticleService {
   }
 
   /// تغییر وضعیت خبر (متناظر review flows: approve/reject)
-  Future<void> setStatus(int id, String status, {String? comment}) async {
+  Future<void> setStatus(int id, String status,
+      {String? comment, int? reviewerId}) async {
     final db = await _db;
     await db.update(
       "articles",
       {
         "status": status,
         "review_comment": comment,
+        "reviewer_id": reviewerId,
         "reviewed_at": dbDateTime(DateTime.now()),
         "updated_at": dbDateTime(DateTime.now()),
       },
+      where: "id = ?",
+      whereArgs: [id],
+    );
+  }
+
+  /// علامت‌گذاری/حذف علامت خبر مهم
+  Future<void> toggleImportant(int id, bool important) async {
+    final db = await _db;
+    await db.update(
+      "articles",
+      {"is_important": important ? 1 : 0, "updated_at": dbDateTime(DateTime.now())},
+      where: "id = ?",
+      whereArgs: [id],
+    );
+  }
+
+  /// ذخیره یادداشت داخلی خبر (بدون تغییر سایر فیلدها)
+  Future<void> saveInternalNotes(int id, String? notes) async {
+    final db = await _db;
+    await db.update(
+      "articles",
+      {"internal_notes": notes, "updated_at": dbDateTime(DateTime.now())},
       where: "id = ?",
       whereArgs: [id],
     );
@@ -183,6 +236,16 @@ class ArticleService {
     final ts = DateTime.now().millisecondsSinceEpoch;
     final ext = sourcePath.split(".").last.toLowerCase();
     final dest = File("$dirPath/img_$ts.$ext");
+    await File(sourcePath).copy(dest.path);
+    return dest.path;
+  }
+
+  /// ذخیره لوگوی منبع در مسیر امن
+  Future<String> saveLogo(String sourcePath) async {
+    final dirPath = await DatabaseHelper.instance.logosDir();
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final ext = sourcePath.split(".").last.toLowerCase();
+    final dest = File("$dirPath/logo_$ts.$ext");
     await File(sourcePath).copy(dest.path);
     return dest.path;
   }
@@ -203,6 +266,9 @@ class ArticleService {
       SELECT COUNT(*) c FROM articles WHERE is_active=1
       AND date(published_at) = date('now','localtime')
     """);
+    final importantR = await db.rawQuery(
+        "SELECT COUNT(*) c FROM articles WHERE is_active=1 AND is_important=1");
+    final reportsR = await db.rawQuery("SELECT COUNT(*) c FROM reports WHERE is_active=1");
     return {
       "total": (totalR.first["c"] as int?) ?? 0,
       "approved": byStatus["approved"] ?? 0,
@@ -210,6 +276,8 @@ class ArticleService {
       "rejected": byStatus["rejected"] ?? 0,
       "draft": byStatus["draft"] ?? 0,
       "today": (todayR.first["c"] as int?) ?? 0,
+      "important": (importantR.first["c"] as int?) ?? 0,
+      "reports": (reportsR.first["c"] as int?) ?? 0,
     };
   }
 
@@ -222,6 +290,28 @@ class ArticleService {
       WHERE a.is_active = 1
       GROUP BY c.name ORDER BY COUNT(*) DESC
     """);
+  }
+
+  /// آمار بر اساس منطقه - مبنای نمودار تفکیک جغرافیایی
+  Future<List<Map<String, Object?>>> countByRegion() async {
+    final db = await _db;
+    return await db.rawQuery("""
+      SELECT COALESCE(g.name, 'بدون منطقه') AS name, COUNT(*) AS count
+      FROM articles a LEFT JOIN regions g ON g.id = a.region_id
+      WHERE a.is_active = 1
+      GROUP BY g.name ORDER BY COUNT(*) DESC
+    """);
+  }
+
+  /// فراوانی منابع - متناظر source_frequency
+  Future<List<Map<String, Object?>>> sourceFrequency({int limit = 20}) async {
+    final db = await _db;
+    return await db.rawQuery("""
+      SELECT COALESCE(a.source_name, '—') AS name, COUNT(*) AS count
+      FROM articles a
+      WHERE a.is_active = 1
+      GROUP BY a.source_name ORDER BY COUNT(*) DESC LIMIT ?
+    """, [limit]);
   }
 
   /// آمار بر اساس دسته‌بندی و وضعیت (برای نمودار پشته‌ای داشبورد)
@@ -248,10 +338,10 @@ class ArticleService {
 
   // ---------------- دسته‌بندی‌ها - متناظر CategoryService ----------------
 
-  Future<List<Category>> getCategories() async {
+  Future<List<Category>> getCategories({bool onlyActive = true}) async {
     final db = await _db;
     final rows = await db.query("categories",
-        where: "is_active=1",
+        where: onlyActive ? "is_active=1" : null,
         orderBy: "sort_order ASC, id ASC");
     return rows.map(Category.fromMap).toList();
   }
@@ -259,7 +349,6 @@ class ArticleService {
   Future<int> addCategory(String name) async {
     final db = await _db;
     if (name.trim().isEmpty) throw Exception("نام دسته‌بندی الزامی است.");
-    // جلوگیری از تکراری
     final dup = await db.query("categories",
         where: "name = ?", whereArgs: [name.trim()]);
     if (dup.isNotEmpty) throw Exception("دسته‌بندی با این نام وجود دارد.");
@@ -274,14 +363,43 @@ class ArticleService {
     });
   }
 
-  /// منابع موجود (برای فیلتر/فرم)
-  Future<List<String>> getSourceNames() async {
+  Future<void> updateCategory(int id, String name, {String? description}) async {
+    final db = await _db;
+    if (name.trim().isEmpty) throw Exception("نام دسته‌بندی الزامی است.");
+    final dup = await db.query("categories",
+        where: "name = ? AND id != ?", whereArgs: [name.trim(), id]);
+    if (dup.isNotEmpty) throw Exception("دسته‌بندی با این نام وجود دارد.");
+    await db.update(
+      "categories",
+      {
+        "name": name.trim(),
+        "description": description ?? "دسته‌بندی ${name.trim()}",
+        "updated_at": dbDateTime(DateTime.now()),
+      },
+      where: "id = ?",
+      whereArgs: [id],
+    );
+  }
+
+  /// حذف دسته‌بندی - اگر خبری از آن استفاده می‌کند خطا می‌دهد
+  Future<void> deleteCategory(int id) async {
+    final db = await _db;
+    final used = await db.query("articles",
+        where: "category_id = ? AND is_active=1", whereArgs: [id]);
+    if (used.isNotEmpty) {
+      throw Exception("این دسته‌بندی در ${used.length} خبر استفاده شده و قابل حذف نیست.");
+    }
+    await db.delete("categories", where: "id = ?", whereArgs: [id]);
+  }
+
+  /// شمارش اخبار هر دسته
+  Future<Map<int, int>> categoryUsageCounts() async {
     final db = await _db;
     final rows = await db.rawQuery("""
-      SELECT DISTINCT source_name FROM articles
-      WHERE source_name IS NOT NULL AND source_name != ''
-      ORDER BY source_name
+      SELECT category_id, COUNT(*) c FROM articles
+      WHERE is_active=1 AND category_id IS NOT NULL
+      GROUP BY category_id
     """);
-    return rows.map((r) => r["source_name"] as String).toList();
+    return {for (final r in rows) r["category_id"] as int: (r["c"] as int?) ?? 0};
   }
 }

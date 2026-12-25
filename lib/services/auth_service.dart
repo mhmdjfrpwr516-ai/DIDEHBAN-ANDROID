@@ -42,6 +42,16 @@ class AuthService {
     return User.fromMap(row);
   }
 
+  /// دریافت کاربر بر اساس نام کاربری (برای بازسازی نشست آفلاین)
+  Future<User?> getUserByUsername(String username) async {
+    final db = await _db;
+    final rows = await db
+        .query("users", where: "username = ?", whereArgs: [username.trim()]);
+    if (rows.isEmpty) return null;
+    if (((rows.first["is_active"] ?? 1) as int) != 1) return null;
+    return User.fromMap(rows.first);
+  }
+
   /// تغییر گذرواژه
   Future<void> changePassword(int userId, String newPassword) async {
     final db = await _db;
@@ -131,5 +141,27 @@ class AuthService {
       out[r["key"] as String] = (r["value"] ?? "") as String;
     }
     return out;
+  }
+
+  /// ذخیره تنظیمات - متناظر SettingsRepository.update
+  Future<void> saveSettings(Map<String, String> values) async {
+    final db = await _db;
+    final now = dbDateTime(DateTime.now());
+    for (final e in values.entries) {
+      final exists = await db.query("app_settings",
+          where: "key = ?", whereArgs: [e.key]);
+      if (exists.isEmpty) {
+        await db.insert("app_settings", {
+          "key": e.key,
+          "value": e.value,
+          "value_type": "string",
+          "created_at": now,
+          "updated_at": now,
+        });
+      } else {
+        await db.update("app_settings", {"value": e.value, "updated_at": now},
+            where: "key = ?", whereArgs: [e.key]);
+      }
+    }
   }
 }

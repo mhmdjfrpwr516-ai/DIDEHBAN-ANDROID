@@ -1,0 +1,124 @@
+// test/pdf_generation_test.dart
+// آزمایش واقعی موتور PDF: تولید پایش‌نامه با داده نمونه و بررسی خروجی
+// متناظر آزمایش تطبیقی بخش ۴.۷ مأموریت - خروجی این تست به‌عنوان Artifact بارگذاری می‌شود
+
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:dideban/services/pdf_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('تولید پایش‌نامه کامل با قالب ویندوز', () async {
+    final svc = PdfService();
+
+    final sampleArticles = List.generate(4, (i) {
+      final num = i + 1;
+      return DidebanArticlePdf(
+        title: "افتتاح پروژه عمرانی شماره $num در شهرستان خوی",
+        category: i % 2 == 0 ? "اخبار عمرانی" : "اخبار اقتصادی",
+        sourceName: i % 2 == 0 ? "خبرگزاری رسمی" : "روزنامه محلی",
+        sourceUrl: "https://example.com/news/$num",
+        location: "خوی",
+        region: i % 2 == 0 ? "خوی" : "تبریز",
+        keywords: "خوی، پروژه، افتتاح",
+        summary:
+            "بخشی از پروژه‌های عمرانی شهرستان خوی با حضور مسئولان محلی افتتاح شد. پروژه شماره $num.",
+        content:
+            "در مراسمی که دیروز در فرمانداری خوی برگزار شد، بخشی از پروژه‌های عمرانی شهرستان افتتاح گردید.\n"
+            "این پروژه‌ها با هدف بهبود زیرساخت‌های شهری و خدماتی اجرا شده‌اند و بخش عمده اعتبار آن‌ها از محل "
+            "اعتبارات استانی تأمین شده است. مسئولان استانی وعده داده‌اند ادامه طرح‌ها در سال آینده نیز "
+            "با جدیت پیگیری و اجرا شود.\n"
+            "گفتنی است طی دو سال گذشته چندین پروژه مشابه در شهرستان به بهره‌برداری رسیده است.",
+        notes: "این خبر توسط واحد پایش ثبت شده است.",
+        importance: 3 + (num % 3),
+        publishedAt: DateTime(2025, 11, 1 + i),
+        registeredAt: DateTime(2025, 11, 2 + i, 10, 30),
+        images: const [],
+        sourceLogo: null,
+      );
+    });
+
+    final tmp = Directory.systemTemp;
+    final outPath =
+        "${tmp.path}/paishname_test_${DateTime.now().millisecondsSinceEpoch}.pdf";
+
+    final result = await svc.generatePaishnameh(
+      articles: sampleArticles,
+      outputPath: outPath,
+      config: const DidebanPdfConfig(
+        unitName: "واحد پایش اخبار شهرستان خوی",
+        organizationName: "سازمان",
+        headerText: "سامانه رصد و پایش و اثرسنجی شهرستان خوی",
+        footerText: "نرم‌افزار دیده‌بان",
+        includeIranianFlag: true,
+      ),
+      reportNumber: "DID-TEST-001",
+      periodStart: DateTime(2025, 11, 1),
+      periodEnd: DateTime(2025, 11, 7),
+      includeImages: true,
+      includeToc: true,
+      includeStats: true,
+      template: "standard",
+      statusCounts: const {"approved": 4, "pending": 0, "rejected": 0, "draft": 0},
+    );
+
+    // بررسی خروجی
+    expect(result["ok"], true);
+    final f = File(outPath);
+    expect(await f.exists(), true);
+    final bytes = await f.readAsBytes();
+    expect(bytes.lengthInBytes, greaterThan(20000),
+        reason: "فایل PDF باید چند ده کیلوبایت باشد");
+    expect(String.fromCharCodes(bytes.take(5)), "%PDF-",
+        reason: "سرصفحه PDF معتبر");
+    expect(result["pages"], greaterThanOrEqualTo(6),
+        reason: "جلد + فهرست + ۴ خبر + آمار + پایانی حداقل ۶ صفحه");
+    final articlePages = result["article_pages"] as List<int>;
+    expect(articlePages.length, 4);
+    for (int i = 1; i < articlePages.length; i++) {
+      expect(articlePages[i], greaterThanOrEqualTo(articlePages[i - 1]),
+          reason: "صفحه شروع اخبار باید ترتیب نزولی نداشته باشد");
+    }
+
+    // کپی به مسیر artifact برای مقایسه بصری با ویندوز
+    final artifactDir = Directory("build/pdf_sample");
+    if (!await artifactDir.exists()) {
+      await artifactDir.create(recursive: true);
+    }
+    await File(outPath).copy("build/pdf_sample/paishname_android_sample.pdf");
+  });
+
+  test('مقایسه تطبیقی: عناصر ساختاری ویندوز در خروجی اندروید', () async {
+    // بررسی وجود رشته‌های ساختاری در کد مولد (حفظ عناصر ویندوز)
+    final source = File("lib/services/pdf_service.dart").readAsStringSync();
+    // جلد و عناصر آن
+    expect(source.contains("پایش‌نامه خبری"), true);
+    expect(source.contains("مشخصات گزارش"), true);
+    expect(source.contains("سامانه رصد و پایش و اثرسنجی"), true);
+    expect(source.contains("_flagStrip"), true, reason: "نوار پرچم ایران");
+    // فهرست و خبر
+    expect(source.contains("فهرست مطالب"), true);
+    expect(source.contains("خلاصه خبر"), true);
+    expect(source.contains("متن کامل خبر"), true);
+    expect(source.contains("کلیدواژه‌ها"), true);
+    expect(source.contains("سطح اهمیت"), true);
+    expect(source.contains("توضیحات تکمیلی"), true);
+    // آمار و پایانی
+    expect(source.contains("تحلیل و آمار گزارش"), true);
+    expect(source.contains("سهم هر دسته‌بندی از کل اخبار گزارش"), true);
+    expect(source.contains("جمع‌بندی گزارش"), true);
+    // پابرگ «صفحه X از Y» و شماره گزارش
+    expect(source.contains("از "), true);
+    // رنگ‌های سازمانی ویندوز
+    expect(source.contains("0xFF142D4E"), true); // primary
+    expect(source.contains("0xFFF68A32"), true); // accent
+    expect(source.contains("0xFF286F82"), true); // secondary
+    // لوگوهای سازمانی ویندوز
+    expect(source.contains("logo_pasdaran.png"), true);
+    expect(source.contains("logo_basij.png"), true);
+    expect(source.contains("logo_dideban.png"), true);
+    // مکانیزم شکست هوشمند ۸ سانتی‌متر مثل CondPageBreak ویندوز
+    expect(source.contains("8.0 * _cm"), true);
+  });
+}

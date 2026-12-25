@@ -1,7 +1,9 @@
 /// services/report_service.dart
 /// سرویس تولید پایش‌نامه - متناظر services/report_service.py
-/// شامل منطق فیلتر تاریخ، شماره‌گذاری DID-YYYY-MM-NNN، تاریخچه و حذف
+/// شامل منطق فیلتر تاریخ، شماره‌گذاری DID-YYYY-MM-NNN، تاریخچه، حذف،
+/// قالب‌ها، کپی از گزارش قبلی، پیش‌نمایش آمار و خروجی CSV
 
+import 'dart:convert';
 import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import '../core/database.dart';
@@ -36,6 +38,27 @@ class ReportService {
     return articles;
   }
 
+  /// آمار پیش از تولید PDF - متناظر validate_report_request
+  Future<Map<String, Object?>> reportStatsPreview(List<Article> articles) async {
+    final catCounts = <String, int>{};
+    final regionCounts = <String, int>{};
+    final statusCounts = <String, int>{};
+    for (final a in articles) {
+      final cat = a.categoryName ?? "بدون دسته";
+      catCounts[cat] = (catCounts[cat] ?? 0) + 1;
+      final reg = a.regionName ?? "بدون منطقه";
+      regionCounts[reg] = (regionCounts[reg] ?? 0) + 1;
+      statusCounts[a.status] = (statusCounts[a.status] ?? 0) + 1;
+    }
+    return {
+      "total": articles.length,
+      "categories": catCounts,
+      "regions": regionCounts,
+      "statuses": statusCounts,
+      "images": articles.where((a) => (a.imagePath ?? "").isNotEmpty).length,
+    };
+  }
+
   /// تولید شماره گزارش - متناظر _generate_report_number (DID-YYYY-MM-NNN)
   Future<String> generateReportNumber(DateTime targetDate) async {
     final db = await _db;
@@ -53,7 +76,7 @@ class ReportService {
   }
 
   /// تولید پایش‌نامه - متناظر generate_report
-  /// ذخیره رکورد + رابط اخبار + تولید PDF + برگشت مسیر فایل
+  /// ذخیره رکورد + رابط اخبار + برگشت داده برای تولید PDF
   Future<Map<String, Object?>> generateReport({
     required int? userId,
     required List<int> articleIds,
@@ -64,6 +87,7 @@ class ReportService {
     bool includeImages = true,
     bool includeToc = true,
     bool includeStats = true,
+    String template = "standard",
     String? unitName,
   }) async {
     final db = await _db;
@@ -103,8 +127,7 @@ class ReportService {
     }
 
     // شماره گزارش
-    final number = reportNumber ??
-        await generateReportNumber(today);
+    final number = reportNumber ?? await generateReportNumber(today);
 
     // ایجاد رکورد گزارش
     final reportId = await db.insert("reports", {
@@ -115,6 +138,7 @@ class ReportService {
       "period_end": periodEnd != null ? dbDate(periodEnd) : null,
       "unit_name": unitName,
       "description": "گزارش شامل ${articles.length} خبر",
+      "template": template,
       "include_image": includeImages ? 1 : 0,
       "include_toc": includeToc ? 1 : 0,
       "include_stats": includeStats ? 1 : 0,
@@ -144,6 +168,20 @@ class ReportService {
     };
   }
 
+  /// ذخیره شماره صفحه شروع هر خبر (متناظر page_number در ReportArticle)
+  Future<void> saveArticlePageNumbers(
+      int reportId, List<int> articleIdsInOrder, List<int> pageNumbers) async {
+    final db = await _db;
+    for (int i = 0; i < articleIdsInOrder.length && i < pageNumbers.length; i++) {
+      await db.update(
+        "report_articles",
+        {"page_number": pageNumbers[i]},
+        where: "report_id = ? AND article_id = ? AND \"order\" = ?",
+        whereArgs: [reportId, articleIdsInOrder[i], i + 1],
+      );
+    }
+  }
+
   /// به‌روزرسانی مسیر PDF پس از تولید فایل
   Future<void> setPdfPath(int reportId, String path) async {
     final db = await _db;
@@ -153,6 +191,21 @@ class ReportService {
       where: "id = ?",
       whereArgs: [reportId],
     );
+  }
+
+  /// اخبار یک گزارش با ترتیب ذخیره‌شده (برای کپی گزارش)
+  Future<List<Article>> getReportArticles(int reportId) async {
+    final db = await _db;
+    final rows = await db.rawQuery("""
+      SELECT a.*, c.name AS category_name, g.name AS region_name
+      FROM report_articles ra
+      JOIN articles a ON a.id = ra.article_id
+      LEFT JOIN categories c ON c.id = a.category_id
+      LEFT JOIN regions g ON g.id = a.region_id
+      WHERE ra.report_id = ? AND a.is_active = 1
+      ORDER BY ra."order" ASC
+    """, [reportId]);
+    return rows.map(Article.fromMap).toList();
   }
 
   /// تاریخچه پایش‌نامه‌ها - متناظر get_history_items
@@ -187,5 +240,34 @@ class ReportService {
       where: "id = ?",
       whereArgs: [reportId],
     );
+  }
+
+  /// خروجی CSV فهرست اخبار (قابل باز شدن در Excel فارسی)
+  Future<String> exportArticlesCsv() async {
+    final articles = await _articleSvc.searchArticles(limit: 10000);
+    final sb = StringBuffer();
+    sb.writeln("\uFEFFعنوان,دسته‌بندی,منبع,لینک,تاریخ انتشار,موقعیت,منطقه,وضعیت,اهمیت,خلاصه");
+    String esc(String? s) =>
+        '"${(s ?? "").replaceAll('"', '""').replaceAll("\n", " ")}"';
+    for (final a in articles) {
+      sb.writeln([
+        esc(a.title),
+        esc(a.categoryName),
+        esc(a.sourceName),
+        esc(a.sourceUrl),
+        esc(a.publishedAt != null ? jalaliStr(a.publishedAt!) : ""),
+        esc(a.locationName),
+        esc(a.regionName),
+        esc(a.status),
+        esc(a.importance.toString()),
+        esc(a.summary),
+      ].join(","));
+    }
+    final dirPath = await DatabaseHelper.instance.exportDir();
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final path = "$dirPath/dideban_articles_$ts.csv";
+    // BOM + UTF-8 استاندارد برای سازگاری اکسل فارسی
+    await File(path).writeAsBytes(utf8.encode("\uFEFF${sb.toString()}"));
+    return path;
   }
 }

@@ -4,8 +4,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/app_state.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../services/audit_service.dart';
 import '../services/auth_service.dart';
 import 'main_screen.dart';
 
@@ -20,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  final _audit = AuditService();
   bool _obscure = true;
   bool _loading = false;
   String? _error;
@@ -32,16 +35,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _checkAutoLogin() async {
     final sp = await SharedPreferences.getInstance();
-    if (sp.getBool("logged_in") == true) {
-      final svc = AuthService();
-      await svc.seedIfNeeded();
-      if (mounted) {
+    await AuthService().seedIfNeeded();
+    if (sp.getBool("logged_in") == true && sp.getString("last_user") != null) {
+      // بازسازی نشست کاربر برای ورود خودکار آفلاین
+      final user =
+          await AuthService().getUserByUsername(sp.getString("last_user")!);
+      if (user != null && user.isActive && mounted) {
+        AppState.instance.setUser(user);
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const MainScreen()),
         );
       }
-    } else {
-      await AuthService().seedIfNeeded();
     }
   }
 
@@ -52,8 +56,9 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      final user = await AuthService()
-          .authenticate(_usernameCtrl.text, _passwordCtrl.text);
+      final svc = AuthService();
+      final user =
+          await svc.authenticate(_usernameCtrl.text, _passwordCtrl.text);
       if (user == null) {
         setState(() {
           _error = "نام کاربری یا گذرواژه اشتباه است.";
@@ -63,9 +68,17 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       final sp = await SharedPreferences.getInstance();
       await sp.setBool("logged_in", true);
+      await sp.setString("last_user", user.username);
       await sp.setString("username", user.username);
       await sp.setString("full_name", user.fullName);
       await sp.setInt("user_id", user.id ?? 1);
+      AppState.instance.setUser(user);
+      await _audit.log(
+          userId: user.id,
+          username: user.username,
+          action: "login",
+          entityType: "session",
+          description: "ورود به سامانه");
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const MainScreen()),

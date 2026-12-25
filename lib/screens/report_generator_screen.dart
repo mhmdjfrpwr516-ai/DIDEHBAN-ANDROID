@@ -1,18 +1,25 @@
 /// screens/report_generator_screen.dart
-/// تولید پایش‌نامه - متناظر ui/reports/reports_view.py نسخه ویندوز (تب جدید)
-/// تنظیمات + لیست خلاصه انتخاب‌شده‌ها + دکمه «انتخاب اخبار» (صفحه اختصاصی) + تولید PDF
+/// تولید پایش‌نامه - متناظر ui/reports/reports_view.py نسخه ویندوز
+/// تنظیمات + قالب گزارش + انتخاب اخبار (صفحه اختصاصی) + تغییر ترتیب +
+/// پیش‌نمایش آمار پیش از تولید + کپی از گزارش قبلی + تولید PDF
 
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import '../core/app_state.dart';
 import '../core/constants.dart';
 import '../core/database.dart';
 import '../core/jalali.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/article_service.dart';
-import '../services/report_service.dart';
+import '../services/audit_service.dart';
+import '../services/auth_service.dart';
+import '../services/entity_service.dart';
 import '../services/pdf_service.dart';
+import '../services/report_service.dart';
 import 'article_selector_screen.dart';
 import 'report_history_screen.dart';
 
@@ -28,17 +35,21 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
   final ArticleService _articleSvc = ArticleService();
   final ReportService _reportSvc = ReportService();
   final PdfService _pdfSvc = PdfService();
+  final EntityService _entities = EntityService();
+  final AuthService _authSvc = AuthService();
+  final AuditService _audit = AuditService();
 
   final _titleCtrl = TextEditingController(text: "پایش‌نامه خبری");
   final _numberCtrl = TextEditingController();
 
-  Set<int> _selectedIds = {};
+  List<int> _selectedIds = []; // ترتیب‌دار
   List<Article> _selectedArticles = [];
   DateTime? _periodStart = DateTime.now().subtract(const Duration(days: 7));
   DateTime? _periodEnd = DateTime.now();
   bool _includeImages = true;
   bool _includeToc = true;
   bool _includeStats = true;
+  String _template = "standard";
   bool _generating = false;
 
   @override
@@ -47,8 +58,28 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
   @override
   void initState() {
     super.initState();
-    // پیش‌نهاد شماره گزارش
     _suggestNumber();
+    _applyDefaultTitle();
+    _consumePendingCopy();
+  }
+
+  /// دریافت اخبار کپی‌شده از گزارش قبلی (از تاریخچه)
+  Future<void> _consumePendingCopy() async {
+    final ids = AppState.instance.pendingCopyIds;
+    if (ids.isEmpty) return;
+    AppState.instance.pendingCopyIds = [];
+    setState(() => _selectedIds = ids);
+    await _refreshSelected();
+  }
+
+  Future<void> _applyDefaultTitle() async {
+    try {
+      final s = await _authSvc.getSettings();
+      if (!mounted) return;
+      if ((s["report_title"] ?? "").trim().isNotEmpty) {
+        setState(() => _titleCtrl.text = s["report_title"]!.trim());
+      }
+    } catch (_) {}
   }
 
   Future<void> _suggestNumber() async {
@@ -63,15 +94,67 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
     final result = await Navigator.of(context).push<Set<int>>(
       MaterialPageRoute(
         builder: (_) => ArticleSelectorScreen(
-          initialSelected: _selectedIds,
+          initialSelected: _selectedIds.toSet(),
           dateFrom: _periodStart,
           dateTo: _periodEnd,
         ),
       ),
     );
     if (result != null) {
-      setState(() => _selectedIds = result);
+      // حفظ ترتیب قبلی برای موارد باقی‌مانده + موارد جدید در انتها
+      final kept = _selectedIds.where(result.contains).toList();
+      for (final id in result) {
+        if (!kept.contains(id)) kept.add(id);
+      }
+      setState(() => _selectedIds = kept);
       await _refreshSelected();
+    }
+  }
+
+  /// کپی اخبار از گزارش قبلی - قابلیت جدید مأموریت
+  Future<void> _copyFromPrevious() async {
+    final history = await _reportSvc.getHistory(limit: 30);
+    if (!mounted) return;
+    if (history.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("هنوز پایش‌نامه‌ای ثبت نشده است.")));
+      return;
+    }
+    final picked = await showDialog<Report>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text("کپی از گزارش قبلی"),
+        children: [
+          for (final r in history.take(15))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, r),
+              child: Row(
+                children: [
+                  const Icon(Icons.description_outlined,
+                      size: 18, color: Color(AppColors.secondary)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      "${r.title} (${toPersianDigits(r.articlesCount.toString())} خبر)",
+                      style: const TextStyle(fontFamily: vazir, fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    final articles = await _reportSvc.getReportArticles(picked.id!);
+    setState(() {
+      _selectedIds = [for (final a in articles) a.id!];
+      _selectedArticles = articles;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              "${toPersianDigits(articles.length.toString())} خبر از گزارش «${picked.title}» کپی شد.")));
     }
   }
 
@@ -83,8 +166,10 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
         periodEnd: _periodEnd,
         onlyApproved: true,
       );
-      setState(() => _selectedIds = {for (final a in articles) if (a.id != null) a.id!});
-      await _refreshSelected();
+      setState(() {
+        _selectedIds = [for (final a in articles) a.id!];
+        _selectedArticles = articles;
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -113,13 +198,94 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
       return;
     }
     final articles = await _articleSvc.searchArticles(
-      ids: _selectedIds.toList(),
+      ids: _selectedIds,
       onlyActive: true,
       limit: 1000,
     );
+    // مرتب‌سازی مطابق ترتیب انتخاب
+    final map = {for (final a in articles) a.id: a};
+    final ordered = [
+      for (final id in _selectedIds)
+        if (map[id] != null) map[id]!,
+    ];
     if (!mounted) return;
-    setState(() => _selectedArticles = articles);
+    setState(() => _selectedArticles = ordered);
   }
+
+  /// جابه‌جایی ترتیب خبر
+  void _moveArticle(int index, int delta) {
+    final newIndex = index + delta;
+    if (newIndex < 0 || newIndex >= _selectedArticles.length) return;
+    setState(() {
+      final a = _selectedArticles.removeAt(index);
+      _selectedArticles.insert(newIndex, a);
+      final id = _selectedIds.removeAt(index);
+      _selectedIds.insert(newIndex, id);
+    });
+  }
+
+  /// پیش‌نمایش آمار گزارش پیش از تولید - قابلیت مأموریت (۱۵)
+  Future<void> _showStatsPreview() async {
+    final stats = await _reportSvc.reportStatsPreview(_selectedArticles);
+    final cats = stats["categories"] as Map<String, int>;
+    final regions = stats["regions"] as Map<String, int>;
+    final statuses = stats["statuses"] as Map<String, int>;
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("پیش‌نمایش آمار پایش‌نامه",
+            textDirection: TextDirection.rtl),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _statLine("تعداد کل اخبار", stats["total"]),
+              _statLine("اخبار دارای تصویر", stats["images"]),
+              const SizedBox(height: 8),
+              const Text("تفکیک دسته‌بندی:",
+                  style: TextStyle(fontFamily: vazir, fontWeight: FontWeight.bold, fontSize: 12.5)),
+              for (final e in cats.entries)
+                _statLine(e.key, e.value),
+              const SizedBox(height: 8),
+              const Text("تفکیک منطقه:",
+                  style: TextStyle(fontFamily: vazir, fontWeight: FontWeight.bold, fontSize: 12.5)),
+              for (final e in regions.entries)
+                _statLine(e.key, e.value),
+              const SizedBox(height: 8),
+              const Text("وضعیت‌ها:",
+                  style: TextStyle(fontFamily: vazir, fontWeight: FontWeight.bold, fontSize: 12.5)),
+              for (final e in statuses.entries)
+                _statLine(articleStatus[e.key] ?? e.key, e.value),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("بستن")),
+        ],
+      ),
+    );
+  }
+
+  Widget _statLine(String label, Object? value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+                child: Text(label,
+                    style: const TextStyle(fontFamily: vazir, fontSize: 12.5))),
+            Text(
+              toPersianDigits(value.toString()),
+              style: const TextStyle(
+                  fontFamily: vazir,
+                  fontWeight: FontWeight.bold,
+                  color: Color(AppColors.primary)),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _pickDate({required bool isFrom}) async {
     final base = isFrom ? _periodStart : _periodEnd;
@@ -195,53 +361,105 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
 
   /// تولید پایش‌نامه - متناظر _generate_report نسخه ویندوز
   Future<void> _generate() async {
+    if (_selectedIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content:
+              Text("ابتدا اخبار پایش‌نامه را انتخاب کنید.",
+                  textDirection: TextDirection.rtl)));
+      return;
+    }
     setState(() => _generating = true);
     try {
       // ۱. تولید رکورد گزارش
       final result = await _reportSvc.generateReport(
-        userId: 1,
-        articleIds: _selectedIds.toList(),
+        userId: AppState.instance.currentUser?.id,
+        articleIds: _selectedIds,
         reportTitle: _titleCtrl.text.trim(),
         periodStart: _periodStart,
         periodEnd: _periodEnd,
-        reportNumber: _numberCtrl.text.trim().isEmpty ? null : _numberCtrl.text.trim(),
+        reportNumber:
+            _numberCtrl.text.trim().isEmpty ? null : _numberCtrl.text.trim(),
         includeImages: _includeImages,
         includeToc: _includeToc,
         includeStats: _includeStats,
+        template: _template,
+        unitName: null,
       );
 
-      // ۲. تولید PDF فارسی
+      // ۲. آماده‌سازی داده‌ها و تنظیمات PDF
+      final articles = result["articles"] as List<Article>;
+      final settings = await _authSvc.getSettings();
+      final config = DidebanPdfConfig.fromSettings(settings);
+
+      // لوگوهای منابع خبری (متناظر انتقال لوگوها مأموریت)
+      final sourceLogos = <String, Uint8List>{};
+      final sources = await _entities.getSources();
+      for (final s in sources) {
+        if (s.logoPath != null) {
+          try {
+            if (s.logoPath!.startsWith("asset:")) {
+              final bd = await DefaultAssetBundle.of(context)
+                  .load("assets/images/${s.logoPath!.substring(6)}");
+              sourceLogos[s.name] = bd.buffer.asUint8List();
+            } else {
+              final f = File(s.logoPath!);
+              if (await f.exists()) sourceLogos[s.name] = await f.readAsBytes();
+            }
+          } catch (_) {}
+        }
+      }
+
+      final prepared = await prepareArticlesForPdf(articles,
+          includeImages: _includeImages, sourceLogos: sourceLogos);
+
+      final statusCounts = <String, int>{};
+      for (final a in articles) {
+        statusCounts[a.status] = (statusCounts[a.status] ?? 0) + 1;
+      }
+
+      // ۳. تولید PDF فارسی مطابق طراحی ویندوز
       final exportDir = await DatabaseHelper.instance.exportDir();
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final reportId = result["report_id"] as int;
       final path = "$exportDir/paishname_${reportId}_$timestamp.pdf";
-      final articles = result["articles"] as List<Article>;
 
-      await _pdfSvc.generateReport(
+      final pdfResult = await _pdfSvc.generatePaishnameh(
+        articles: prepared,
         outputPath: path,
-        articles: articles,
-        reportTitle: _titleCtrl.text.trim(),
+        config: config,
         reportNumber: result["report_number"] as String,
         periodStart: _periodStart,
         periodEnd: _periodEnd,
         includeImages: _includeImages,
         includeToc: _includeToc,
         includeStats: _includeStats,
-        logoAssetPath: "assets/images/logo_dideban.png",
+        template: _template,
+        statusCounts: statusCounts,
       );
 
-      // ۳. ثبت مسیر فایل
+      // ۴. ثبت مسیر فایل و شماره صفحات
       await _reportSvc.setPdfPath(reportId, path);
+      final articlePages = (pdfResult["article_pages"] as List<int>);
+      await _reportSvc.saveArticlePageNumbers(reportId, _selectedIds, articlePages);
+
+      await _audit.log(
+          userId: AppState.instance.currentUser?.id,
+          username: AppState.instance.currentUser?.username,
+          action: "report_generate",
+          entityType: "report",
+          entityId: reportId,
+          description:
+              "${_titleCtrl.text.trim()} (${articles.length} خبر، ${pdfResult["pages"]} صفحه)");
 
       if (!mounted) return;
       setState(() => _generating = false);
-      // تأیید و پیشنهاد اشتراک‌گذاری - متناظر پیام موفقیت ویندوز
       final share = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text("پایش‌نامه تولید شد", textDirection: TextDirection.rtl),
+          title: const Text("پایش‌نامه تولید شد",
+              textDirection: TextDirection.rtl),
           content: Text(
-            "پایش‌نامه با ${toPersianDigits(articles.length.toString())} خبر تولید شد.\n"
+            "پایش‌نامه با ${toPersianDigits(articles.length.toString())} خبر در ${toPersianDigits((pdfResult["pages"] as int).toString())} صفحه تولید شد.\n"
             "شماره: ${toPersianDigits(result["report_number"] as String)}\n"
             "مسیر ذخیره: پوشه exports برنامه",
             textDirection: TextDirection.rtl,
@@ -253,7 +471,8 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text("اشتراک‌گذاری فایل", textDirection: TextDirection.rtl),
+              child: const Text("اشتراک‌گذاری فایل",
+                  textDirection: TextDirection.rtl),
             ),
           ],
         ),
@@ -262,13 +481,15 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
         await Share.shareXFiles([XFile(path)],
             text: "پایش‌نامه ${_titleCtrl.text.trim()}");
       }
+      await _suggestNumber();
     } catch (e) {
       if (!mounted) return;
       setState(() => _generating = false);
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text("خطا در تولید پایش‌نامه", textDirection: TextDirection.rtl),
+          title: const Text("خطا در تولید پایش‌نامه",
+              textDirection: TextDirection.rtl),
           content: Text("$e", textDirection: TextDirection.rtl),
           actions: [
             TextButton(
@@ -307,10 +528,27 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
               child: Column(
                 children: [
                   _label("عنوان پایش‌نامه"),
-                  TextFormField(controller: _titleCtrl, textDirection: TextDirection.rtl),
+                  TextFormField(
+                      controller: _titleCtrl, textDirection: TextDirection.rtl),
                   const SizedBox(height: 10),
                   _label("شماره پایش‌نامه"),
-                  TextFormField(controller: _numberCtrl, textDirection: TextDirection.ltr),
+                  TextFormField(
+                      controller: _numberCtrl, textDirection: TextDirection.ltr),
+                  const SizedBox(height: 10),
+                  _label("قالب پایش‌نامه"),
+                  DropdownButtonFormField<String>(
+                    value: _template,
+                    isExpanded: true,
+                    items: [
+                      for (final e in reportTemplates.entries)
+                        DropdownMenuItem(
+                            value: e.key,
+                            child: Text(e.value,
+                                textDirection: TextDirection.rtl,
+                                style: const TextStyle(fontSize: 12))),
+                    ],
+                    onChanged: (v) => setState(() => _template = v ?? "standard"),
+                  ),
                   const SizedBox(height: 10),
                   _label("بازه زمانی گزارش"),
                   Row(
@@ -319,11 +557,13 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                         child: InkWell(
                           onTap: () => _pickDate(isFrom: true),
                           child: InputDecorator(
-                            decoration: const InputDecoration(labelText: "از", isDense: true),
+                            decoration:
+                                const InputDecoration(labelText: "از", isDense: true),
                             child: Text(
                               jalaliStr(_periodStart),
                               textDirection: TextDirection.ltr,
-                              style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 12.5),
+                              style: const TextStyle(
+                                  fontFamily: 'Vazirmatn', fontSize: 12.5),
                             ),
                           ),
                         ),
@@ -333,11 +573,13 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                         child: InkWell(
                           onTap: () => _pickDate(isFrom: false),
                           child: InputDecorator(
-                            decoration: const InputDecoration(labelText: "تا", isDense: true),
+                            decoration:
+                                const InputDecoration(labelText: "تا", isDense: true),
                             child: Text(
                               jalaliStr(_periodEnd),
                               textDirection: TextDirection.ltr,
-                              style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 12.5),
+                              style: const TextStyle(
+                                  fontFamily: 'Vazirmatn', fontSize: 12.5),
                             ),
                           ),
                         ),
@@ -351,7 +593,8 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                     children: [
                       _chk("درج تصاویر", _includeImages,
                           (v) => setState(() => _includeImages = v)),
-                      _chk("فهرست مطالب", _includeToc, (v) => setState(() => _includeToc = v)),
+                      _chk("فهرست مطالب", _includeToc,
+                          (v) => setState(() => _includeToc = v)),
                       _chk("آمار پایانی", _includeStats,
                           (v) => setState(() => _includeStats = v)),
                     ],
@@ -361,7 +604,7 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
             ),
           ),
           const SizedBox(height: 16),
-          // بخش اخبار انتخاب‌شده - متناظر articles_group (نسخه ساده‌شده با صفحه اختصاصی)
+          // بخش اخبار انتخاب‌شده
           _sectionTitle("اخبار انتخاب‌شده برای پایش‌نامه"),
           Card(
             child: Padding(
@@ -369,7 +612,7 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
               child: Column(
                 children: [
                   Text(
-                    "برای انتخاب اخبار موردنظر، روی دکمه «انتخاب اخبار» بزنید. در صفحه بازشده می‌توانید جست‌وجو، فیلتر و انتخاب تکی یا گروهی انجام دهید.",
+                    "روی «انتخاب اخبار» بزنید تا در صفحه اختصاصی، جست‌وجو، فیلتر و انتخاب تکی یا گروهی انجام دهید. ترتیب اخبار را می‌توانید در همین صفحه با فلش‌ها تغییر دهید.",
                     textDirection: TextDirection.rtl,
                     style: const TextStyle(
                       fontFamily: 'Vazirmatn',
@@ -387,7 +630,9 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                       label: const Text(
                         "انتخاب اخبار",
                         textDirection: TextDirection.rtl,
-                        style: TextStyle(fontFamily: 'Vazirmatn', fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontFamily: 'Vazirmatn',
+                            fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(AppColors.primary),
@@ -395,17 +640,33 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: _quickSelectInRange,
-                    icon: const Icon(Icons.date_range, size: 18),
-                    label: const Text(
-                      "انتخاب سریع تأییدشده‌های بازه تاریخ",
-                      textDirection: TextDirection.rtl,
-                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _quickSelectInRange,
+                          icon: const Icon(Icons.date_range, size: 18),
+                          label: const Text(
+                            "انتخاب سریع بازه",
+                            textDirection: TextDirection.rtl,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _copyFromPrevious,
+                          icon: const Icon(Icons.copy_all_outlined, size: 18),
+                          label: const Text(
+                            "کپی از گزارش قبلی",
+                            textDirection: TextDirection.rtl,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
-                  // شمارنده - متناظر selected_count
                   Row(
                     children: [
                       Text(
@@ -419,11 +680,18 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                         ),
                       ),
                       const Spacer(),
-                      if (_selectedIds.isNotEmpty)
+                      if (_selectedIds.isNotEmpty) ...[
+                        TextButton.icon(
+                          onPressed: _showStatsPreview,
+                          icon: const Icon(Icons.bar_chart, size: 16),
+                          label: const Text("پیش‌نمایش آمار",
+                              style: TextStyle(
+                                  fontFamily: vazir, fontSize: 12)),
+                        ),
                         TextButton(
                           onPressed: () {
                             setState(() {
-                              _selectedIds.clear();
+                              _selectedIds = [];
                               _selectedArticles = [];
                             });
                           },
@@ -437,48 +705,85 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
                             ),
                           ),
                         ),
+                      ],
                     ],
                   ),
-                  // لیست خلاصه اخبار انتخاب‌شده
+                  // لیست ترتیب‌دار اخبار انتخاب‌شده
                   if (_selectedArticles.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    ..._selectedArticles.take(20).map((a) => Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(AppColors.rowAlt),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(AppColors.border)),
-                          ),
-                          child: Row(
-                            children: [
-                              StatusBadge(status: a.status),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  a.title,
-                                  textDirection: TextDirection.rtl,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'Vazirmatn',
-                                    fontSize: 12,
-                                    color: Color(AppColors.darkGray),
-                                  ),
+                    for (int i = 0; i < _selectedArticles.length; i++)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Theme.of(context).cardColor
+                              : const Color(AppColors.rowAlt),
+                          borderRadius: BorderRadius.circular(8),
+                          border:
+                              Border.all(color: Theme.of(context).dividerColor),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 24,
+                              height: 24,
+                              alignment: Alignment.center,
+                              decoration: const BoxDecoration(
+                                color: Color(AppColors.primary),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                toPersianDigits((i + 1).toString()),
+                                style: const TextStyle(
+                                    fontFamily: vazir,
+                                    fontSize: 11,
+                                    color: Color(AppColors.white),
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            StatusBadge(status: _selectedArticles[i].status),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _selectedArticles[i].title,
+                                textDirection: TextDirection.rtl,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Vazirmatn',
+                                  fontSize: 12,
+                                  color: Color(AppColors.darkGray),
                                 ),
                               ),
-                            ],
-                          ),
-                        )),
-                    if (_selectedArticles.length > 20)
-                      Text(
-                        "و ${toPersianDigits((_selectedArticles.length - 20).toString())} خبر دیگر…",
-                        textDirection: TextDirection.rtl,
-                        style: const TextStyle(
-                          fontFamily: 'Vazirmatn',
-                          fontSize: 11,
-                          color: Color(AppColors.mediumGray),
+                            ),
+                            Column(
+                              children: [
+                                InkWell(
+                                  onTap: i == 0
+                                      ? null
+                                      : () => _moveArticle(i, -1),
+                                  child: Icon(Icons.arrow_upward,
+                                      size: 16,
+                                      color: i == 0
+                                          ? Theme.of(context).dividerColor
+                                          : const Color(AppColors.secondary)),
+                                ),
+                                InkWell(
+                                  onTap: i == _selectedArticles.length - 1
+                                      ? null
+                                      : () => _moveArticle(i, 1),
+                                  child: Icon(Icons.arrow_downward,
+                                      size: 16,
+                                      color: i == _selectedArticles.length - 1
+                                          ? Theme.of(context).dividerColor
+                                          : const Color(AppColors.secondary)),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                   ],
@@ -489,10 +794,12 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
           const SizedBox(height: 20),
           // دکمه تولید - متناظر generate_btn
           _generating
-              ? const Center(child: Column(children: [
+              ? const Center(
+                  child: Column(children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 10),
-                  Text("در حال تولید پایش‌نامه…", textDirection: TextDirection.rtl,
+                  Text("در حال تولید پایش‌نامه…",
+                      textDirection: TextDirection.rtl,
                       style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 12)),
                 ]))
               : SizedBox(

@@ -5,9 +5,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import '../core/app_state.dart';
 import '../core/constants.dart';
 import '../core/jalali.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
+import '../services/audit_service.dart';
 import '../services/report_service.dart';
 
 class ReportHistoryScreen extends StatefulWidget {
@@ -19,6 +22,7 @@ class ReportHistoryScreen extends StatefulWidget {
 
 class _ReportHistoryScreenState extends State<ReportHistoryScreen> {
   final ReportService _svc = ReportService();
+  final AuditService _audit = AuditService();
   List<Report> _reports = [];
   bool _loading = true;
 
@@ -36,6 +40,22 @@ class _ReportHistoryScreenState extends State<ReportHistoryScreen> {
       _reports = reports;
       _loading = false;
     });
+  }
+
+  /// کپی اخبار گزارش برای ساخت گزارش جدید
+  Future<void> _copyToNew(Report r) async {
+    final articles = await _svc.getReportArticles(r.id!);
+    AppState.instance.pendingCopyIds = [
+      for (final a in articles) if (a.id != null) a.id!,
+    ];
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        "${toPersianDigits(articles.length.toString())} خبر آماده کپی شد؛ به تب «پایش‌نامه» برگردید.",
+        textDirection: TextDirection.rtl,
+      ),
+    ));
+    Navigator.pop(context);
   }
 
   Future<void> _delete(Report r) async {
@@ -64,6 +84,13 @@ class _ReportHistoryScreenState extends State<ReportHistoryScreen> {
     );
     if (confirmed == true) {
       await _svc.deleteReport(r.id!);
+      await _audit.log(
+          userId: AppState.instance.currentUser?.id,
+          username: AppState.instance.currentUser?.username,
+          action: "report_delete",
+          entityType: "report",
+          entityId: r.id,
+          description: r.title);
       _load();
     }
   }
@@ -193,6 +220,17 @@ class _ReportHistoryScreenState extends State<ReportHistoryScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _copyToNew(r),
+                                    icon: const Icon(Icons.copy_all_outlined,
+                                        size: 16),
+                                    label: const Text(
+                                      "کپی به گزارش جدید",
+                                      textDirection: TextDirection.rtl,
+                                    ),
+                                  ),
+                                ),
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline,
                                       color: Color(AppColors.danger)),

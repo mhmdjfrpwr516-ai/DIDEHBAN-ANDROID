@@ -1,65 +1,90 @@
 /// core/theme.dart
 /// تم نرم‌افزار - متناظر ui/styles.py نسخه ویندوز
+/// پشتیبانی از حالت روشن و تاریک (مأموریت بخش ۷)
 
 import 'package:flutter/material.dart';
 import 'constants.dart';
 
-ThemeData buildAppTheme() {
-  final base = ThemeData(
+const String vazir = 'Vazirmatn';
+
+ThemeData buildAppTheme(Brightness brightness) {
+  final isDark = brightness == Brightness.dark;
+  final scheme = isDark
+      ? ColorScheme.dark(
+          primary: const Color(0xFF7BB4C7), // فیروزه‌ای روشن برای تباین
+          secondary: const Color(AppColors.accent),
+          error: const Color(AppColors.danger),
+          surface: const Color(0xFF16202C),
+          onPrimary: const Color(AppColors.white),
+          onSurface: const Color(0xFFE8EDF2),
+        )
+      : ColorScheme.light(
+          primary: const Color(AppColors.primary),
+          secondary: const Color(AppColors.secondary),
+          error: const Color(AppColors.danger),
+          surface: const Color(AppColors.white),
+        );
+
+  final cardColor = isDark ? const Color(0xFF1C2836) : const Color(AppColors.white);
+  final scaffoldBg = isDark ? const Color(0xFF101820) : const Color(AppColors.lightGray);
+  final borderColor = isDark ? const Color(0xFF2A3846) : const Color(AppColors.border);
+  final textMain = isDark ? const Color(0xFFE8EDF2) : const Color(AppColors.darkGray);
+  final inputFill = isDark ? const Color(0xFF1C2836) : const Color(AppColors.white);
+
+  return ThemeData(
     useMaterial3: true,
-    fontFamily: 'Vazirmatn',
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(AppColors.primary),
-      primary: const Color(AppColors.primary),
-      secondary: const Color(AppColors.secondary),
-      error: const Color(AppColors.danger),
-      surface: const Color(AppColors.white),
-    ),
-    scaffoldBackgroundColor: const Color(AppColors.lightGray),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Color(AppColors.primary),
-      foregroundColor: Color(AppColors.white),
+    fontFamily: vazir,
+    colorScheme: scheme,
+    brightness: brightness,
+    scaffoldBackgroundColor: scaffoldBg,
+    appBarTheme: AppBarTheme(
+      backgroundColor:
+          isDark ? const Color(0xFF16202C) : const Color(AppColors.primary),
+      foregroundColor: const Color(AppColors.white),
       elevation: 0,
       centerTitle: false,
-      titleTextStyle: TextStyle(
-        fontFamily: 'Vazirmatn',
+      titleTextStyle: const TextStyle(
+        fontFamily: vazir,
         fontSize: 17,
         fontWeight: FontWeight.bold,
         color: Color(AppColors.white),
       ),
     ),
     cardTheme: CardTheme(
-      color: const Color(AppColors.white),
+      color: cardColor,
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(AppColors.border)),
+        side: BorderSide(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(AppColors.white),
+      fillColor: inputFill,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(AppColors.border)),
+        borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(AppColors.border)),
+        borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(AppColors.primary), width: 1.6),
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      labelStyle: TextStyle(fontFamily: vazir, fontSize: 13, color: textMain),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(AppColors.primary),
+        backgroundColor: isDark
+            ? const Color(AppColors.secondary)
+            : const Color(AppColors.primary),
         foregroundColor: const Color(AppColors.white),
         textStyle: const TextStyle(
-          fontFamily: 'Vazirmatn',
+          fontFamily: vazir,
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
@@ -69,10 +94,10 @@ ThemeData buildAppTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(AppColors.primary),
-        side: const BorderSide(color: Color(AppColors.primary)),
+        foregroundColor: scheme.primary,
+        side: BorderSide(color: scheme.primary),
         textStyle: const TextStyle(
-          fontFamily: 'Vazirmatn',
+          fontFamily: vazir,
           fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
@@ -80,38 +105,54 @@ ThemeData buildAppTheme() {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        textStyle: const TextStyle(fontFamily: vazir, fontWeight: FontWeight.w600),
+      ),
+    ),
     chipTheme: ChipThemeData(
-      backgroundColor: const Color(AppColors.rowAlt),
-      selectedColor: const Color(AppColors.primary).withOpacity(0.15),
-      labelStyle: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 12),
-      side: const BorderSide(color: Color(AppColors.border)),
+      backgroundColor: isDark ? const Color(0xFF1C2836) : const Color(AppColors.rowAlt),
+      selectedColor: scheme.primary.withOpacity(0.2),
+      labelStyle: TextStyle(fontFamily: vazir, fontSize: 12, color: textMain),
+      side: BorderSide(color: borderColor),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),
-    dropdownMenuTheme: const DropdownMenuThemeData(
-      textStyle: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      textStyle: TextStyle(fontFamily: vazir, fontSize: 13, color: textMain),
     ),
-    snackBarTheme: const SnackBarThemeData(
-      backgroundColor: Color(AppColors.darkGray),
-      contentTextStyle: TextStyle(fontFamily: 'Vazirmatn', color: Color(AppColors.white)),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: isDark ? const Color(0xFF286F82) : const Color(AppColors.darkGray),
+      contentTextStyle: const TextStyle(fontFamily: vazir, color: Color(AppColors.white)),
       behavior: SnackBarBehavior.floating,
     ),
     dialogTheme: DialogTheme(
-      backgroundColor: const Color(AppColors.white),
+      backgroundColor: cardColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      titleTextStyle: const TextStyle(
-        fontFamily: 'Vazirmatn',
+      titleTextStyle: TextStyle(
+        fontFamily: vazir,
         fontSize: 16,
         fontWeight: FontWeight.bold,
-        color: Color(AppColors.primary),
+        color: isDark ? const Color(0xFF7BB4C7) : const Color(AppColors.primary),
       ),
-      contentTextStyle: const TextStyle(
-        fontFamily: 'Vazirmatn',
+      contentTextStyle: TextStyle(
+        fontFamily: vazir,
         fontSize: 13.5,
-        color: Color(AppColors.darkGray),
+        color: textMain,
       ),
     ),
+    dividerTheme: DividerThemeData(color: borderColor, thickness: 0.7),
+    listTileTheme: ListTileThemeData(
+      iconColor: scheme.primary,
+      titleTextStyle: TextStyle(fontFamily: vazir, fontSize: 14, color: textMain),
+      subtitleTextStyle: TextStyle(
+          fontFamily: vazir, fontSize: 12, color: textMain.withOpacity(0.75)),
+    ),
+    bottomNavigationBarTheme: BottomNavigationBarThemeData(
+      backgroundColor: cardColor,
+      selectedItemColor: scheme.primary,
+      unselectedItemColor: isDark ? const Color(0xFF7A8A99) : const Color(AppColors.mediumGray),
+    ),
   );
-  return base;
 }
 
 /// ویجت نشان وضعیت خبر (متناظر نشان‌های رنگی جدول ویندوز)
@@ -133,7 +174,7 @@ class StatusBadge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: 'Vazirmatn',
+          fontFamily: vazir,
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: color,
@@ -162,7 +203,7 @@ class PageHeaderBar extends StatelessWidget {
             title,
             textDirection: TextDirection.rtl,
             style: const TextStyle(
-              fontFamily: 'Vazirmatn',
+              fontFamily: vazir,
               fontSize: 16,
               fontWeight: FontWeight.bold,
               color: Color(AppColors.white),
@@ -174,7 +215,7 @@ class PageHeaderBar extends StatelessWidget {
               subtitle!,
               textDirection: TextDirection.rtl,
               style: TextStyle(
-                fontFamily: 'Vazirmatn',
+                fontFamily: vazir,
                 fontSize: 11.5,
                 color: const Color(AppColors.white).withOpacity(0.85),
               ),
@@ -216,7 +257,7 @@ class StatCard extends StatelessWidget {
                 Text(
                   value,
                   style: TextStyle(
-                    fontFamily: 'Vazirmatn',
+                    fontFamily: vazir,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: Color(color),
@@ -228,10 +269,11 @@ class StatCard extends StatelessWidget {
             Text(
               title,
               textDirection: TextDirection.rtl,
-              style: const TextStyle(
-                fontFamily: 'Vazirmatn',
+              style: TextStyle(
+                fontFamily: vazir,
                 fontSize: 12,
-                color: Color(AppColors.darkGray),
+                color: Theme.of(context).textTheme.bodySmall?.color ??
+                    const Color(AppColors.darkGray),
               ),
             ),
           ],
