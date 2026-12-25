@@ -110,10 +110,11 @@ void main() {
     expect(source.contains("جمع‌بندی گزارش"), true);
     // پابرگ «صفحه X از Y» و شماره گزارش
     expect(source.contains("از "), true);
-    // رنگ‌های سازمانی ویندوز
-    expect(source.contains("0xFF142D4E"), true); // primary
-    expect(source.contains("0xFFF68A32"), true); // accent
-    expect(source.contains("0xFF286F82"), true); // secondary
+    // رنگ‌های سازمانی ویندوز (از طریق ثابت‌های AppColors در سرویس)
+    expect(source.contains("AppColors.primary"), true);
+    expect(source.contains("AppColors.accent"), true);
+    expect(source.contains("AppColors.secondary"), true);
+    expect(source.contains("AppColors.flagGreen"), true, reason: "رنگ پرچم ایران");
     // لوگوهای سازمانی ویندوز
     expect(source.contains("logo_pasdaran.png"), true);
     expect(source.contains("logo_basij.png"), true);
