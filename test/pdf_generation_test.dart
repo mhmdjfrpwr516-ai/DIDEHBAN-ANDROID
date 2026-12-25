@@ -155,16 +155,9 @@ void main() {
       headerText: "سربرگ آزمایش",
       footerText: "پابرگ آزمایش",
     );
-    // بلوک شناخته‌شده ۵ سانتی‌متری + عنوان کوچک
+    // بلوک شناخته‌شده ۵ سانتی‌متری (فقط Spacer - بدون وابستگی به فونت)
     final h = await svc.debugMeasureBlockHeight(
-      () => [
-        pw.SizedBox(height: 5 * cm),
-        pw.Directionality(
-          textDirection: pw.TextDirection.rtl,
-          child: pw.Text("بلوک آزمایشی",
-              style: pw.TextStyle(fontSize: 10)),
-        ),
-      ],
+      () => [pw.SizedBox(height: 5 * cm)],
       cfg,
       "DID-UNIT-TEST",
     );

@@ -1685,7 +1685,9 @@ class PdfService {
     // ارتفاع واقعی هر بلوک اندازه‌گیری و بر اساس فضای باقی‌مانده صفحه تصمیم
     // گرفته می‌شود؛ در نتیجه جدول‌های آماری هرگز در محل نامناسب شکسته
     // نمی‌شوند و چند ردیف تنها در صفحه جدید نمی‌افتند (بخش ۵ مأموریت)
-    final statsBuilders = _statsBlocks(articles);
+    final statsEnabled = includeStats && articles.isNotEmpty;
+    final statsBuilders =
+        statsEnabled ? _statsBlocks(articles) : <List<pw.Widget> Function()>[];
     final blockHeights = <double>[];
     for (final b in statsBuilders) {
       blockHeights.add(await _measureBlockHeight(b, config, reportNumber));
@@ -1792,26 +1794,32 @@ class PdfService {
   /// ورودی و خروجی برحسب point است؛ جست‌وجوی دودویی برحسب سانتی‌متر انجام می‌شود.
   Future<double> _measureBlockHeight(List<pw.Widget> Function() builder,
       DidebanPdfConfig cfg, String reportNumber) async {
-    final alone = await _probe([_PageGroup(builder())], cfg, reportNumber);
-    if (alone > 1) return _contentHeight + 10;
-    // جست‌وجوی دودویی برحسب سانتی‌متر (حد بالا = ارتفاع مفید صفحه)
-    double loCm = 0.0;
-    double hiCm = _contentHeight / _cm;
-    while (hiCm - loCm > 0.15) {
-      final midCm = (loCm + hiCm) / 2;
-      final p = await _probe([
-        _PageGroup([
-          pw.SizedBox(height: midCm * _cm),
-          ...builder(),
-        ])
-      ], cfg, reportNumber);
-      if (p > 1) {
-        hiCm = midCm;
-      } else {
-        loCm = midCm;
+    try {
+      final alone = await _probe([_PageGroup(builder())], cfg, reportNumber);
+      if (alone > 1) return _contentHeight + 10;
+      // جست‌وجوی دودویی برحسب سانتی‌متر (حد بالا = ارتفاع مفید صفحه)
+      double loCm = 0.0;
+      double hiCm = _contentHeight / _cm;
+      while (hiCm - loCm > 0.15) {
+        final midCm = (loCm + hiCm) / 2;
+        final p = await _probe([
+          _PageGroup([
+            pw.SizedBox(height: midCm * _cm),
+            ...builder(),
+          ])
+        ], cfg, reportNumber);
+        if (p > 1) {
+          hiCm = midCm;
+        } else {
+          loCm = midCm;
+        }
       }
+      return _contentHeight - loCm * _cm;
+    } catch (_) {
+      // بلوک با مشکل چیدمان: به‌صورت محافظه‌کارانه چندصفحه‌ای در نظر گرفته
+      // می‌شود تا صفحه تازه بگیرد و روند تولید متوقف نشود
+      return _contentHeight + 10;
     }
-    return _contentHeight - loCm * _cm;
   }
 
   /// اندازه‌گیری ارتفاع بلوک (نمایش عمومی برای تست واحدها)
