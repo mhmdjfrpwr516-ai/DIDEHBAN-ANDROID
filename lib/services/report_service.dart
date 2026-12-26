@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:shamsi_date/shamsi_date.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/database.dart';
 import '../core/jalali.dart';
@@ -62,17 +63,20 @@ class ReportService {
   /// تولید شماره گزارش - متناظر _generate_report_number (DID-YYYY-MM-NNN)
   Future<String> generateReportNumber(DateTime targetDate) async {
     final db = await _db;
-    final rows = await db.rawQuery("""
-      SELECT COUNT(*) c FROM reports
-      WHERE is_active = 1
-      AND strftime('%Y', report_date) = ?
-      AND strftime('%m', report_date) = ?
-    """, [
-      targetDate.year.toString().padLeft(4, '0'),
-      targetDate.month.toString().padLeft(2, '0'),
-    ]);
-    final seq = ((rows.first["c"] as int?) ?? 0) + 1;
-    return "DID-${targetDate.year.toString().padLeft(4, '0')}-${targetDate.month.toString().padLeft(2, '0')}-${seq.toString().padLeft(3, '0')}";
+    // سال و ماه شمسی؛ گزارش‌های حذف‌شده هم شمرده می‌شوند تا شماره تکرار نشود
+    final j = Jalali.fromDateTime(targetDate);
+    final prefix = "DID-${j.year}-${j.month.toString().padLeft(2, '0')}-";
+    final rows = await db.query("reports",
+        columns: ["report_number"],
+        where: "report_number LIKE ?",
+        whereArgs: ["$prefix%"]);
+    var last = 0;
+    for (final r in rows) {
+      final n =
+          int.tryParse((r["report_number"] as String).substring(prefix.length)) ?? 0;
+      if (n > last) last = n;
+    }
+    return "$prefix${(last + 1).toString().padLeft(3, '0')}";
   }
 
   /// تولید پایش‌نامه - متناظر generate_report
@@ -246,7 +250,7 @@ class ReportService {
   Future<String> exportArticlesCsv() async {
     final articles = await _articleSvc.searchArticles(limit: 10000);
     final sb = StringBuffer();
-    sb.writeln("\uFEFFعنوان,دسته‌بندی,منبع,لینک,تاریخ انتشار,موقعیت,منطقه,وضعیت,اهمیت,خلاصه");
+    sb.writeln("عنوان,دسته‌بندی,منبع,لینک,تاریخ انتشار,موقعیت,منطقه,وضعیت,اهمیت,خلاصه");
     String esc(String? s) =>
         '"${(s ?? "").replaceAll('"', '""').replaceAll("\n", " ")}"';
     for (final a in articles) {
@@ -258,7 +262,12 @@ class ReportService {
         esc(a.publishedAt != null ? jalaliStr(a.publishedAt!) : ""),
         esc(a.locationName),
         esc(a.regionName),
-        esc(a.status),
+        esc(const {
+          'approved': 'تأییدشده',
+          'pending': 'در انتظار بررسی',
+          'rejected': 'ردشده',
+          'draft': 'پیش‌نویس',
+        }[a.status] ?? a.status),
         esc(a.importance.toString()),
         esc(a.summary),
       ].join(","));

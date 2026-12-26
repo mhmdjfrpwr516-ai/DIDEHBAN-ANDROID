@@ -57,8 +57,8 @@ String jalaliDateTime(DateTime? dt) {
 
 /// تبدیل تاریخ جلالی به میلادی
 DateTime jalaliToGregorian(int jy, int jm, int jd) {
-  final j = Jalali(jy, jm, jd);
-  return j.toDateTime();
+  final max = Jalali(jy, jm, 1).monthLength;
+  return Jalali(jy, jm, jd > max ? max : jd).toDateTime();
 }
 
 /// امروز به‌صورت جلالی

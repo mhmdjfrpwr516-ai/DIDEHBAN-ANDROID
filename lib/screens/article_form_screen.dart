@@ -195,6 +195,7 @@ class _ArticleFormScreenState extends State<ArticleFormScreen> {
       for (final p in picked) {
         saved.add(await _svc.saveImage(p.path));
       }
+      if (!mounted) return;
       setState(() => _imagePaths.addAll(saved));
     } catch (e) {
       if (mounted) {
@@ -503,6 +504,11 @@ class _ArticleFormScreenState extends State<ArticleFormScreen> {
                         value: _status,
                         isExpanded: true,
                         items: articleStatus.entries
+                            .where((e) =>
+                                AppState.instance.canReview ||
+                                e.key == _status ||
+                                e.key == "draft" ||
+                                e.key == "pending")
                             .map((e) => DropdownMenuItem(
                                   value: e.key,
                                   child: Text(e.value,

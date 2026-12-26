@@ -2,6 +2,8 @@
 /// لیست اخبار با فیلتر - متناظر ui/articles/articles_view.py
 /// جست‌وجو + فیلتر دسته/وضعیت + کارت خبر با نشان وضعیت + FAB ثبت خبر
 
+import '../core/app_state.dart';
+import '../core/data_bus.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -40,6 +42,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
   @override
   void initState() {
     super.initState();
+    dataRevision.addListener(_load);
     _searchCtrl.addListener(_onSearchChanged);
     _load();
   }
@@ -78,6 +81,7 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
 
   @override
   void dispose() {
+    dataRevision.removeListener(_load);
     _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
@@ -123,7 +127,9 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
                   // فیلتر دسته‌بندی
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: _filterCategory,
+                      value: _categories.any((c) => c.name == _filterCategory)
+                          ? _filterCategory
+                          : null,
                       isDense: true,
                       decoration:
                           const InputDecoration(labelText: "دسته‌بندی", isDense: true),
@@ -232,7 +238,9 @@ class ArticlesListScreenState extends State<ArticlesListScreen>
       ],
       ),
       // دکمه ثبت خبر جدید
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !AppState.instance.canEditArticles
+          ? null
+          : FloatingActionButton.extended(
         onPressed: () async {
           await Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const ArticleFormScreen()),

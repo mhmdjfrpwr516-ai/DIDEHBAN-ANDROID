@@ -77,7 +77,32 @@ class BackupService {
     // بستن دیتابیس، جایگزینی فایل، استخراج تصاویر
     await dbHelper.close();
     final dbPath = await dbHelper.dbPath();
-    await File(dbPath).writeAsBytes(dbEntry.content as List<int>);
+    final content = dbEntry.content as List<int>;
+    if (content.length < 100 ||
+        String.fromCharCodes(content.take(15)) != "SQLite format 3") {
+      await dbHelper.database;
+      throw Exception("پایگاه‌داده داخل فایل پشتیبان معتبر نیست.");
+    }
+    final current = File(dbPath);
+    final safety = File("$dbPath.before_restore");
+    if (await current.exists()) await current.copy(safety.path);
+    for (final suffix in ["-wal", "-shm", "-journal"]) {
+      final side = File("$dbPath$suffix");
+      if (await side.exists()) await side.delete();
+    }
+    await current.writeAsBytes(content, flush: true);
+    try {
+      final test = await dbHelper.database;
+      final res = await test.rawQuery("PRAGMA integrity_check");
+      if (res.isEmpty || res.first.values.first.toString() != "ok") {
+        throw Exception("corrupt");
+      }
+    } catch (_) {
+      await dbHelper.close();
+      if (await safety.exists()) await safety.copy(dbPath);
+      await dbHelper.database;
+      throw Exception("فایل پشتیبان خراب است؛ اطلاعات قبلی حفظ شد.");
+    }
 
     for (final entry in archive) {
       if (entry.isFile && entry.name.startsWith("images/")) {

@@ -191,6 +191,13 @@ class EntityService {
   Future<void> updateUser(User u) async {
     final db = await _db;
     if (u.id == null) throw Exception("شناسه کاربر نامعتبر است.");
+    if (u.role != "admin" || !u.isActive) {
+      final others = await db.query("users",
+          where: "role='admin' AND is_active=1 AND id != ?", whereArgs: [u.id]);
+      if (others.isEmpty) {
+        throw Exception("حداقل یک مدیر فعال باید باقی بماند.");
+      }
+    }
     await db.update(
       "users",
       {

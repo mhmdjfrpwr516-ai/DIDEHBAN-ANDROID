@@ -2,6 +2,7 @@
 /// تاریخچه پایش‌نامه‌ها - متناظر _build_history_tab نسخه ویندوز
 /// مشاهده، اشتراک‌گذاری مجدد فایل PDF و حذف پایش‌نامه
 
+import '../core/data_bus.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -48,6 +49,7 @@ class _ReportHistoryScreenState extends State<ReportHistoryScreen> {
     AppState.instance.pendingCopyIds = [
       for (final a in articles) if (a.id != null) a.id!,
     ];
+    notifyDataChanged();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(

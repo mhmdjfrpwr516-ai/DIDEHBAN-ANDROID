@@ -1,10 +1,11 @@
 name: dideban
 description: "دیده‌بان - سامانه رصد و پایش و اثرسنجی شهرستان خوی (نسخه اندروید)"
 publish_to: "none"
-version: 2.0.0+2
+version: 2.1.0+3
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
 
 dependencies:
   flutter:

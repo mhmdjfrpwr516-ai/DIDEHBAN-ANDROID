@@ -3,6 +3,8 @@
 /// تنظیمات + قالب گزارش + انتخاب اخبار (صفحه اختصاصی) + تغییر ترتیب +
 /// پیش‌نمایش آمار پیش از تولید + کپی از گزارش قبلی + تولید PDF
 
+import '../core/data_bus.dart';
+import '../core/guard.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -58,9 +60,24 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
   @override
   void initState() {
     super.initState();
+    dataRevision.addListener(_onDataChanged);
     _suggestNumber();
     _applyDefaultTitle();
     _consumePendingCopy();
+  }
+
+  @override
+  void dispose() {
+    dataRevision.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (AppState.instance.pendingCopyIds.isNotEmpty) {
+      _consumePendingCopy();
+    } else if (_selectedIds.isNotEmpty) {
+      _refreshSelected();
+    }
   }
 
   /// دریافت اخبار کپی‌شده از گزارش قبلی (از تاریخچه)
@@ -361,6 +378,7 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
 
   /// تولید پایش‌نامه - متناظر _generate_report نسخه ویندوز
   Future<void> _generate() async {
+    if (!allow(context, AppState.instance.canReport)) return;
     if (_selectedIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content:
@@ -369,6 +387,7 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
       return;
     }
     setState(() => _generating = true);
+    int? unfinishedId; // رکوردی که هنوز PDF ندارد
     try {
       // ۱. تولید رکورد گزارش
       final result = await _reportSvc.generateReport(
@@ -385,6 +404,8 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
         template: _template,
         unitName: null,
       );
+
+      unfinishedId = result["report_id"] as int;
 
       // ۲. آماده‌سازی داده‌ها و تنظیمات PDF
       final articles = result["articles"] as List<Article>;
@@ -442,8 +463,10 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
 
       // ۴. ثبت مسیر فایل و شماره صفحات
       await _reportSvc.setPdfPath(reportId, path);
+      unfinishedId = null;
       final articlePages = (pdfResult["article_pages"] as List<int>);
-      await _reportSvc.saveArticlePageNumbers(reportId, _selectedIds, articlePages);
+      await _reportSvc.saveArticlePageNumbers(
+          reportId, [for (final a in articles) a.id!], articlePages);
 
       await _audit.log(
           userId: AppState.instance.currentUser?.id,
@@ -486,6 +509,7 @@ class _ReportGeneratorScreenState extends State<ReportGeneratorScreen>
       }
       await _suggestNumber();
     } catch (e) {
+      if (unfinishedId != null) await _reportSvc.deleteReport(unfinishedId!);
       if (!mounted) return;
       setState(() => _generating = false);
       showDialog(

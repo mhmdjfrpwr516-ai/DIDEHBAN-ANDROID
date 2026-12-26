@@ -2,6 +2,7 @@
 /// سرویس اخبار - متناظر services/article_service.py + repositories/article_repository.py
 /// جست‌وجوی پیشرفته با فیلترهای متعدد (متناظر search_advanced)
 
+import '../core/data_bus.dart';
 import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import '../core/database.dart';
@@ -40,7 +41,7 @@ class ArticleService {
       final pat = "%${keyword.trim()}%";
       // جست‌وجو در متن کامل: عنوان، خلاصه، متن، منبع، کلیدواژه، منطقه
       where.add(
-          "(a.title LIKE ? OR a.summary LIKE ? OR a.content LIKE ? OR a.source_name LIKE ? OR a.keywords LIKE ? OR a.location_name LIKE ? OR r.name LIKE ?)");
+          "(a.title LIKE ? OR a.summary LIKE ? OR a.content LIKE ? OR a.source_name LIKE ? OR a.keywords LIKE ? OR a.location_name LIKE ? OR g.name LIKE ?)");
       args.addAll([pat, pat, pat, pat, pat, pat, pat]);
     }
     if (categoryId != null) {
@@ -141,6 +142,7 @@ class ArticleService {
       "created_at": dbDateTime(now),
       "updated_at": dbDateTime(now),
     });
+    notifyDataChanged();
     return id;
   }
 
@@ -177,6 +179,7 @@ class ArticleService {
       where: "id = ?",
       whereArgs: [a.id],
     );
+    notifyDataChanged();
   }
 
   /// حذف منطقی خبر (متناظر delete_article - soft delete)
@@ -188,6 +191,7 @@ class ArticleService {
       where: "id = ?",
       whereArgs: [id],
     );
+    notifyDataChanged();
   }
 
   /// تغییر وضعیت خبر (متناظر review flows: approve/reject)
@@ -206,6 +210,7 @@ class ArticleService {
       where: "id = ?",
       whereArgs: [id],
     );
+    notifyDataChanged();
   }
 
   /// علامت‌گذاری/حذف علامت خبر مهم
@@ -217,6 +222,7 @@ class ArticleService {
       where: "id = ?",
       whereArgs: [id],
     );
+    notifyDataChanged();
   }
 
   /// ذخیره یادداشت داخلی خبر (بدون تغییر سایر فیلدها)
@@ -233,7 +239,7 @@ class ArticleService {
   /// ذخیره تصویر خبر در مسیر امن - متناظر _save_image
   Future<String> saveImage(String sourcePath) async {
     final dirPath = await DatabaseHelper.instance.imagesDir();
-    final ts = DateTime.now().millisecondsSinceEpoch;
+    final ts = DateTime.now().microsecondsSinceEpoch;
     final ext = sourcePath.split(".").last.toLowerCase();
     final dest = File("$dirPath/img_$ts.$ext");
     await File(sourcePath).copy(dest.path);
@@ -243,7 +249,7 @@ class ArticleService {
   /// ذخیره لوگوی منبع در مسیر امن
   Future<String> saveLogo(String sourcePath) async {
     final dirPath = await DatabaseHelper.instance.logosDir();
-    final ts = DateTime.now().millisecondsSinceEpoch;
+    final ts = DateTime.now().microsecondsSinceEpoch;
     final ext = sourcePath.split(".").last.toLowerCase();
     final dest = File("$dirPath/logo_$ts.$ext");
     await File(sourcePath).copy(dest.path);

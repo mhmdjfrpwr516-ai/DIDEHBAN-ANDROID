@@ -50,7 +50,7 @@ ThemeData buildAppTheme(Brightness brightness) {
         color: Color(AppColors.white),
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: cardColor,
       elevation: 1,
       shape: RoundedRectangleBorder(
@@ -125,7 +125,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       contentTextStyle: const TextStyle(fontFamily: vazir, color: Color(AppColors.white)),
       behavior: SnackBarBehavior.floating,
     ),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: cardColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       titleTextStyle: TextStyle(

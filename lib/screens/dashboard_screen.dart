@@ -2,6 +2,7 @@
 /// داشبورد آماری پیشرفته - متناظر ui/dashboard/dashboard_view.py
 /// کارت‌های آمار + نمودار دسته‌بندی + نمودار منطقه + روند ۳۰ روزه + تفکیک وضعیت
 
+import '../core/data_bus.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../core/constants.dart';
@@ -31,7 +32,14 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void initState() {
     super.initState();
+    dataRevision.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    dataRevision.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {

@@ -2,6 +2,7 @@
 /// بررسی و تأیید اخبار - متناظر ui/review/review_view.py ویندوز
 /// تأیید یا رد خبر با نظر کارشناس (نظر برای رد خبر الزامی است)
 
+import '../core/guard.dart';
 import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/constants.dart';
@@ -44,6 +45,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   Future<void> _review(Article a, bool approve) async {
+    if (!allow(context, AppState.instance.canReview)) return;
     final commentCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,

@@ -85,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } catch (e) {
       setState(() {
-        _error = "خطا در ورود: $e";
+        _error = "خطا در ورود: ${e.toString().replaceFirst('Exception: ', '')}";
         _loading = false;
       });
     }

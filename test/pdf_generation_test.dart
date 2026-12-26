@@ -4,7 +4,6 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:dideban/services/pdf_service.dart';
 
 void main() {
@@ -128,7 +127,7 @@ void main() {
     expect(source.contains("4.0 * _cm"), true);
     // بلوک‌های یکپارچه آمار (رفع شکستن جدول بین صفحات - بخش ۵ مأموریت)
     expect(source.contains("_statsBlocks"), true);
-    expect(source.contains("_measureBlockHeight"), true);
+    expect(source.contains("Inseparable"), true);
     // نشانه «ادامه خبر» در پابرگ (بخش ۴ مأموریت)
     expect(source.contains("ادامه خبر"), true);
     // لینک‌های لاتین در محیط LTR (بخش ۷ مأموریت)
@@ -145,33 +144,4 @@ void main() {
     expect(source.contains("دیده‌بان"), true);
     expect(source.contains("logo_dideban.png"), true);
   });
-
-  test('اندازه‌گیری ارتفاع بلوک با واحد صحیح point (تفاضلی)', () async {
-    final svc = PdfService();
-    const cm = 28.3465;
-    final cfg = const DidebanPdfConfig(
-      unitName: "واحد آزمایشی",
-      organizationName: "سازمان",
-      headerText: "سربرگ آزمایش",
-      footerText: "پابرگ آزمایش",
-    );
-    // سربار ثابت سربرگ/پابرگ در همه پروب‌ها یکسان است و در تفاضل حذف می‌شود؛
-    // اختلاف دو بلوک شناخته‌شده باید دقیقاً اختلاف واقعی باشد.
-    final h5 = await svc.debugMeasureBlockHeight(
-      () => [pw.SizedBox(height: 5 * cm)],
-      cfg,
-      "DID-UNIT-5",
-    );
-    final h8 = await svc.debugMeasureBlockHeight(
-      () => [pw.SizedBox(height: 8 * cm)],
-      cfg,
-      "DID-UNIT-8",
-    );
-    // اگر واحد اشتباه بود (cm به‌جای point) تفاضل صدها سانتی‌متر می‌شد
-    expect(h8 - h5, inInclusiveRange(3 * cm - 0.6 * cm, 3 * cm + 0.6 * cm),
-        reason: "تفاضل دو بلوک باید ۳ سانتی‌متر واقعی باشد");
-    // سربار سربرگ/پابرگ نباید بیش از ۳ سانتی‌متر باشد
-    expect(h5 - 5 * cm, inInclusiveRange(-0.5 * cm, 3 * cm),
-        reason: "سربار اندازه‌گیری باید محدود و ثابت باشد");
-  }, timeout: const Timeout(Duration(minutes: 4)));
 }

@@ -2,6 +2,7 @@
 /// صفحه اصلی با ناوبری پایین - متناظر MainWindow نسخه ویندوز
 /// زبانه‌ها: داشبورد، اخبار، پایش‌نامه، بیشتر (بقیه ماژول‌ها در «بیشتر»)
 
+import 'force_password_dialog.dart';
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import 'dashboard_screen.dart';
@@ -18,6 +19,14 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) forcePasswordChange(context);
+    });
+  }
 
   final _tabs = const [
     DashboardScreen(),

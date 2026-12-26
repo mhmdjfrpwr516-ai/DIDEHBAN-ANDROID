@@ -30,7 +30,25 @@ class AuthService {
     final salt = (row["password_salt"] ?? "") as String;
     if (storedHash == null) return null;
 
-    if (_hash(password, salt) != storedHash) return null;
+    final until = parseDbDate(row["locked_until"] as String?);
+    if (until != null && until.isAfter(DateTime.now())) {
+      throw Exception("به‌دلیل تلاش‌های ناموفق، چند دقیقه دیگر دوباره امتحان کنید.");
+    }
+    final ok = _hash(password, salt) == storedHash;
+    final fails =
+        ok ? 0 : ((row["failed_login_attempts"] ?? 0) as int) + 1;
+    await db.update(
+      "users",
+      {
+        "failed_login_attempts": fails >= 5 ? 0 : fails,
+        "locked_until": fails >= 5
+            ? dbDateTime(DateTime.now().add(const Duration(minutes: 5)))
+            : null,
+      },
+      where: "id = ?",
+      whereArgs: [row["id"]],
+    );
+    if (!ok) return null;
 
     // به‌روزرسانی آخرین ورود
     await db.update(

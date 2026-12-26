@@ -2,6 +2,8 @@
 /// جزئیات خبر - متناظر ui/articles/article_detail_dialog.py + ui/review/review_view.py
 /// شامل دکمه‌های ویرایش، حذف و بررسی (تأیید/رد) - متناظر جریان بررسی نسخه ویندوز
 
+import '../core/app_state.dart';
+import '../core/guard.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,6 +56,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   }
 
   Future<void> _toggleImportant() async {
+    if (!allow(context, AppState.instance.canEditArticles)) return;
     final a = _article!;
     await _svc.toggleImportant(a.id!, !a.isImportant);
     await _load();
@@ -96,7 +99,10 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   }
 
   Future<void> _setStatus(String status) async {
-    await _svc.setStatus(_article!.id!, status);
+    if (!allow(context, (AppState.instance.canReview ||
+            (status == 'pending' && AppState.instance.canEditArticles)))) return;
+    await _svc.setStatus(_article!.id!, status,
+        reviewerId: AppState.instance.currentUser?.id);
     await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -111,6 +117,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   }
 
   Future<void> _delete() async {
+    if (!allow(context, AppState.instance.canEditArticles)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -141,6 +148,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   }
 
   Future<void> _rejectDialog() async {
+    if (!allow(context, AppState.instance.canReview)) return;
     final commentCtrl = TextEditingController();
     final comment = await showDialog<String>(
       context: context,
@@ -219,6 +227,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
             icon: const Icon(Icons.edit),
             tooltip: "ویرایش",
             onPressed: () async {
+              if (!allow(context, AppState.instance.canEditArticles)) return;
               await Navigator.of(context).push(
                 MaterialPageRoute(
                     builder: (_) => ArticleFormScreen(existing: a)),
