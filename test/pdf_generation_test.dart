@@ -123,9 +123,9 @@ void main() {
     expect(source.contains("logo_pasdaran.png"), true);
     expect(source.contains("logo_basij.png"), true);
     expect(source.contains("logo_dideban.png"), true);
-    // مکانیزم شکست هوشمند بهینه (آستانه ۹ سانتی‌متر - بخش ۲ مأموریت:
-    // عنوان و ساختار ابتدای خبر تنها در ته صفحه نماند)
-    expect(source.contains("9.0 * _cm"), true);
+    // مکانیزم شکست هوشمند بهینه (بخش ۲ مأموریت: خبر تصویری ۱۱ و متنی ۹ سانتی‌متر
+    // - عنوان و ساختار ابتدای خبر تنها در ته صفحه نماند)
+    expect(source.contains("11.0 : 9.0) * _cm"), true);
     // بلوک‌های یکپارچه آمار (رفع شکستن جدول بین صفحات - بخش ۵ مأموریت)
     expect(source.contains("_statsBlocks"), true);
     expect(source.contains("Inseparable"), true);

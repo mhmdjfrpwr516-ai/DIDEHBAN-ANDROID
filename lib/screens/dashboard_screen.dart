@@ -9,6 +9,11 @@ import '../core/constants.dart';
 import '../core/jalali.dart';
 import '../core/theme.dart';
 import '../services/article_service.dart';
+import 'analysis_screen.dart';
+import 'archive_screen.dart';
+import 'backup_screen.dart';
+import 'review_screen.dart';
+import 'sources_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -75,6 +80,23 @@ class _DashboardScreenState extends State<DashboardScreen>
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          // دسترسی سریع به قابلیت‌ها
+          Wrap(spacing: 8, children: [
+            for (final (label, icon, screen) in const [
+              ('آرشیو', Icons.search, ArchiveScreen()),
+              ('بررسی و تأیید', Icons.fact_check, ReviewScreen()),
+              ('تحلیل', Icons.insights, AnalysisScreen()),
+              ('منابع', Icons.source_outlined, SourcesScreen()),
+              ('پشتیبان', Icons.backup_outlined, BackupScreen()),
+            ])
+              ActionChip(
+                avatar: Icon(icon, size: 18),
+                label: Text(label),
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => screen)),
+              ),
+          ]),
+          const SizedBox(height: 10),
           // کارت خوش‌آمد - متناظر هدر داشبورد
           Container(
             width: double.infinity,

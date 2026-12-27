@@ -8,7 +8,6 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../services/auth_service.dart';
 import 'archive_screen.dart';
-import 'feed_screen.dart';
 import 'review_screen.dart';
 import 'analysis_screen.dart';
 import 'sources_screen.dart';
@@ -84,12 +83,6 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          _MenuItem(
-            icon: Icons.cloud_download_outlined,
-            title: "دریافت خودکار خبر",
-            subtitle: "دریافت آنلاین خبرهای خوی از ربات",
-            onTap: () => _push(context, const FeedScreen()),
-          ),
           _MenuItem(
             icon: Icons.search,
             title: "آرشیو و جست‌وجوی پیشرفته",

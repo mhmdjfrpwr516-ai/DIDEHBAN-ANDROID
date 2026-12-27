@@ -1,8 +1,20 @@
 /// ویرایش متن مطابق دستور خط فارسی (فقط برای خروجی؛ داده پایگاه‌داده تغییر نمی‌کند)
 import 'jalali.dart';
 
+/// ایموجی و نمادهایی که در فونت نیستند (در PDF مربع می‌شوند)
+final _emoji = RegExp(
+    r'[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE00}-\u{FE0F}\u{20E3}\u{200D}\u{E0000}-\u{E007F}]',
+    unicode: true);
+
+String stripEmoji(String s) => s
+    .replaceAll(_emoji, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .trim();
+
 String persianize(String? input) {
-  var s = (input ?? '')
+  var s = stripEmoji(input ?? '')
       .replaceAll('\r', '')
       .replaceAll('ي', 'ی')
       .replaceAll('ى', 'ی')

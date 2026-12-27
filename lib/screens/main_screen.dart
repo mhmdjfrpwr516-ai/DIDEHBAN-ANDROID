@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import '../core/app_state.dart';
 import '../services/feed_service.dart';
+import 'feed_screen.dart';
 import '../core/constants.dart';
 import 'dashboard_screen.dart';
 import 'articles_list_screen.dart';
@@ -21,7 +22,7 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  int _index = 1; // برنامه روی خبرها باز می‌شود
+  int _index = 2; // برنامه روی خبرهای آنلاین باز می‌شود
   Timer? _timer;
 
   @override
@@ -60,6 +61,7 @@ class _MainScreenState extends State<MainScreen> {
   final _tabs = const [
     DashboardScreen(),
     ArticlesListScreen(),
+    FeedScreen(),
     ReportGeneratorScreen(),
     MoreScreen(),
   ];
@@ -67,6 +69,8 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // همه بخش‌ها از منوی کناری هم در دسترس‌اند
+      drawer: const Drawer(child: SafeArea(child: MoreScreen())),
       appBar: AppBar(
         title: Row(
           children: [
@@ -105,6 +109,10 @@ class _MainScreenState extends State<MainScreen> {
               activeIcon: Icon(Icons.article),
               label: "اخبار"),
           BottomNavigationBarItem(
+              icon: Icon(Icons.cloud_outlined),
+              activeIcon: Icon(Icons.cloud),
+              label: "آنلاین"),
+          BottomNavigationBarItem(
               icon: Icon(Icons.picture_as_pdf_outlined),
               activeIcon: Icon(Icons.picture_as_pdf),
               label: "پایش‌نامه"),
@@ -124,8 +132,10 @@ class _MainScreenState extends State<MainScreen> {
       case 1:
         return "مدیریت اخبار";
       case 2:
-        return "تولید پایش‌نامه";
+        return "خبرهای آنلاین";
       case 3:
+        return "تولید پایش‌نامه";
+      case 4:
         return "بخش‌های سامانه";
     }
     return AppConstants.appTitle;
