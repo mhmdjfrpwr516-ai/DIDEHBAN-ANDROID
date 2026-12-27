@@ -96,6 +96,16 @@ Future<Map<String, Object?>> _run(
   }
   final endAll = result["article_end_page"] as int;
   expect(endAll, lessThanOrEqualTo(result["pages"] as int), reason: slug);
+  // صفحه شروع بخش آمار و جمع‌بندی باید معتبر و مرتب باشد (بخش ۲ مأموریت)
+  // در گزارش بدون خبر، بخش آمار وجود ندارد و صفحه آن صفر می‌ماند
+  if (articles.isNotEmpty) {
+    final sp = result["section_pages"] as List<int>;
+    expect(sp.length, 2, reason: slug);
+    for (int i = 0; i < sp.length; i++) {
+      expect(sp[i], greaterThanOrEqualTo(2), reason: "$slug: صفحه بخش ${i + 1}");
+    }
+    expect(sp[1], greaterThanOrEqualTo(sp[0]), reason: "$slug: ترتیب بخش‌ها");
+  }
   return result;
 }
 

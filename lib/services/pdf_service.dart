@@ -136,8 +136,17 @@ class _PageMark extends pw.Widget {
   }
 }
 
-String _pct(num v) =>
-    '${toPersianDigits(v.toStringAsFixed(1)).replaceAll('.', '٫')}٪';
+/// درصد فارسی: عدد صحیح بدون اعشار (۵۰٪) و فقط در صورت کسر اعشار یک‌رقمی (۳۳٫۳٪)
+String _pct(num v) {
+  final s = (v - v.round()).abs() < 0.05
+      ? v.round().toString()
+      : v.toStringAsFixed(1);
+  return '${toPersianDigits(s).replaceAll('.', '٫')}٪';
+}
+
+/// کوتاه‌سازی عنوان برای نمایش در پابرگ ادامه خبر
+String _truncateFa(String t, int n) =>
+    t.length <= n ? t : "${t.substring(0, n)}…";
 
 class PdfService {
   pw.Font? _fontRegular;
@@ -370,12 +379,14 @@ class PdfService {
       );
 
   /// پابرگ صفحات داخلی - متناظر _draw_footer ویندوز («صفحه X از Y»)
-  /// [contArticleNum] شماره خبری که در این صفحه ادامه دارد (نشانه «ادامه خبر N»)
+  /// [contArticleNum] شماره خبری که در این صفحه ادامه دارد و [contArticleTitle]
+  /// عنوان آن - تا «ادامه خبر» در پابرگ با عنوان و ساختار مشخص باشد (بخش ۲ مأموریت)
   pw.Widget _footerWidget(
       DidebanPdfConfig cfg, String reportNumber, int currentPage, int totalPages,
-      {int? contArticleNum}) {
+      {int? contArticleNum, String? contArticleTitle}) {
     final rightText = (contArticleNum != null)
         ? "ادامه خبر ${toPersianDigits(contArticleNum.toString())}"
+            "${(contArticleTitle ?? "").trim().isEmpty ? '' : ' — ${_truncateFa(contArticleTitle!.trim(), 45)}'}"
         : cfg.footerText;
     return pw.Padding(
       padding: pw.EdgeInsets.only(left: 2.0 * _cm, right: 2.0 * _cm),
@@ -659,7 +670,8 @@ class PdfService {
   // بخش فهرست مطالب - متناظر _build_toc_section ویندوز
   // ------------------------------------------------------------------
 
-  List<pw.Widget> _tocWidgets(List<DidebanArticlePdf> articles, List<int> articlePages) {
+  List<pw.Widget> _tocWidgets(List<DidebanArticlePdf> articles,
+      List<int> articlePages, List<int> sectionPages) {
     final widgets = <pw.Widget>[];
     widgets.add(pw.Text("فهرست مطالب",
         textAlign: pw.TextAlign.right,
@@ -728,6 +740,28 @@ class PdfService {
             cellText(title),
             cellText(toPersianDigits((i + 1).toString()),
                 align: pw.TextAlign.center),
+          ],
+        ));
+      }
+      // ردیف بخش‌های پایانی گزارش در فهرست (بخش ۲ مأموریت: فهرست کامل)
+      final sectionNames = ["تحلیل و آمار گزارش", "جمع‌بندی گزارش"];
+      for (int s = 0; s < sectionNames.length; s++) {
+        final sp = (s < sectionPages.length && sectionPages[s] > 0)
+            ? toPersianDigits(sectionPages[s].toString())
+            : "—";
+        rows.add(pw.TableRow(
+          decoration: pw.BoxDecoration(color: _cMetaBg),
+          children: [
+            cellText(sp, align: pw.TextAlign.center),
+            cellText("—", align: pw.TextAlign.center),
+            cellText("بخش گزارش", align: pw.TextAlign.center),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+              child: pw.Text(sectionNames[s],
+                  textAlign: pw.TextAlign.right,
+                  style: _style(bold: true, fontSize: 9.5, color: _cPrimary)),
+            ),
+            cellText("—", align: pw.TextAlign.center),
           ],
         ));
       }
@@ -1050,7 +1084,7 @@ class PdfService {
             pw.Container(
               width: double.infinity,
               color: _cWhite,
-              padding: pw.EdgeInsets.symmetric(vertical: 0.35 * _cm),
+              padding: pw.EdgeInsets.symmetric(vertical: 0.26 * _cm),
               child: pw.Text(value,
                   textAlign: pw.TextAlign.center,
                   style: _style(bold: true, fontSize: 18, color: color)),
@@ -1069,6 +1103,7 @@ class PdfService {
   }) {
     final rows = <pw.TableRow>[
       pw.TableRow(
+        repeat: true,
         decoration: pw.BoxDecoration(color: _cPrimary),
         children: [
           for (final h in headers)
@@ -1078,6 +1113,7 @@ class PdfService {
         ],
       ),
       pw.TableRow(
+        repeat: true,
         decoration: pw.BoxDecoration(color: _cAccent),
         children: List.generate(headers.length, (_) => pw.SizedBox(height: 1.5)),
       ),
@@ -1099,7 +1135,7 @@ class PdfService {
 
   pw.Widget _bodyCell(String t, {pw.TextAlign align = pw.TextAlign.right}) =>
       pw.Padding(
-        padding: pw.EdgeInsets.symmetric(horizontal: 0.18 * _cm, vertical: 0.18 * _cm),
+        padding: pw.EdgeInsets.symmetric(horizontal: 0.18 * _cm, vertical: 0.13 * _cm),
         child: pw.Text(t,
             textAlign: align, style: _style(fontSize: 9.5, color: _cDark)),
       );
@@ -1108,7 +1144,7 @@ class PdfService {
       {pw.TextAlign align = pw.TextAlign.center}) {
     return pw.Container(
       color: _cPrimary,
-      padding: pw.EdgeInsets.symmetric(horizontal: 0.18 * _cm, vertical: 0.22 * _cm),
+      padding: pw.EdgeInsets.symmetric(horizontal: 0.18 * _cm, vertical: 0.16 * _cm),
       child: pw.Text(t,
           textAlign: align,
           style: _style(bold: true, fontSize: 10, color: _cWhite)),
@@ -1148,7 +1184,7 @@ class PdfService {
                     textAlign: pw.TextAlign.right,
                     style: _style(fontSize: 9, color: _cDark)),
               ),
-              pw.Container(width: barLen, height: 0.46 * _cm, color: color),
+              pw.Container(width: barLen, height: 0.4 * _cm, color: color),
               pw.Expanded(child: pw.SizedBox()),
               pw.SizedBox(
                 width: valueW,
@@ -1234,7 +1270,7 @@ class PdfService {
               toPersianDigits(catCounts.keys.length.toString()), _cDark),
         ],
       ),
-      pw.SizedBox(height: 0.45 * _cm),
+      pw.SizedBox(height: 0.3 * _cm),
     ];
   }
 
@@ -1278,7 +1314,7 @@ class PdfService {
           ],
         ),
       ),
-      pw.SizedBox(height: 0.45 * _cm),
+      pw.SizedBox(height: 0.3 * _cm),
     ];
   }
 
@@ -1313,7 +1349,7 @@ class PdfService {
         widths: [2.5 * _cm, 2.5 * _cm, null],
         bodyRows: regBody,
       ),
-      pw.SizedBox(height: 0.45 * _cm),
+      pw.SizedBox(height: 0.3 * _cm),
     ];
   }
 
@@ -1352,7 +1388,7 @@ class PdfService {
         widths: [2.5 * _cm, 2.5 * _cm, null],
         bodyRows: statusBody,
       ),
-      pw.SizedBox(height: 0.45 * _cm),
+      pw.SizedBox(height: 0.3 * _cm),
     ];
   }
 
@@ -1373,7 +1409,7 @@ class PdfService {
           style: _style(bold: true, fontSize: 10, color: _cPrimary)),
       pw.SizedBox(height: 0.15 * _cm),
       _categoryBarChart(chartItems, total),
-      pw.SizedBox(height: 0.45 * _cm),
+      pw.SizedBox(height: 0.3 * _cm),
     ];
   }
 
@@ -1589,6 +1625,8 @@ class PdfService {
     ];
     var startPages = List<int>.filled(items.length, 0);
     var endPages = List<int>.filled(items.length, 0);
+    // صفحه شروع بخش آمار [۰] و بخش جمع‌بندی [۱] برای ردیف‌های فهرست
+    var sectionPages = List<int>.filled(2, 0);
     var totalPages = 0;
     List<int> bytes = const [];
 
@@ -1596,7 +1634,9 @@ class PdfService {
     for (var pass = 0; pass < 2; pass++) {
       final starts = List<int>.filled(items.length, 0);
       final ends = List<int>.filled(items.length, 0);
+      final sections = List<int>.filled(2, 0);
       final known = startPages, knownEnds = endPages;
+      final knownSections = sectionPages;
       final doc = pw.Document(
         title: "پایش‌نامه خبری",
         author: "نرم‌افزار دیده‌بان",
@@ -1621,17 +1661,23 @@ class PdfService {
             if (ctx.pageNumber > totalPages) totalPages = ctx.pageNumber;
             return _footerWidget(
                 config, reportNumber, ctx.pageNumber, ctx.pagesCount,
-                contArticleNum: cont);
+                contArticleNum: cont,
+                contArticleTitle:
+                    cont != null ? items[cont - 1].title : null);
           },
           build: (ctx) => children,
         ));
       }
 
       final body = <pw.Widget>[];
-      if (includeToc && items.isNotEmpty) body.addAll(_tocWidgets(items, known));
+      if (includeToc && items.isNotEmpty) {
+        body.addAll(_tocWidgets(items, known, knownSections));
+      }
       for (var k = 0; k < items.length; k++) {
         if (k > 0) body.add(pw.SizedBox(height: 0.6 * _cm));
-        body.add(pw.NewPage(freeSpace: 4.0 * _cm)); // عنوان تنها در ته صفحه نماند
+        // آستانه ۹ سانتی‌متر: اگر کمتر از این فضا مانده باشد خبر به صفحه جدید
+        // می‌رود تا عنوان و ساختار ابتدای خبر تنها در ته صفحه نماند (بخش ۲ مأموریت)
+        body.add(pw.NewPage(freeSpace: 9.0 * _cm));
         body.add(_PageMark((p) => starts[k] = p));
         body.addAll(_articleWidgets(items[k], k + 1, config,
             includeImages: includeImages, template: template));
@@ -1641,6 +1687,7 @@ class PdfService {
 
       if (includeStats && items.isNotEmpty) {
         final stats = <pw.Widget>[];
+        stats.add(_PageMark((p) => sections[0] = p));
         for (final block in _statsBlocks(items)) {
           final w = block();
           // جدول‌های بسیار بلند اجازه شکستن دارند
@@ -1655,11 +1702,16 @@ class PdfService {
         }
         addSection(stats);
       }
-      addSection(_finalWidgets(config, info, items, appLogo: appLogo));
+      final finalChildren = _finalWidgets(config, info, items, appLogo: appLogo);
+      addSection([
+        _PageMark((p) => sections[1] = p),
+        ...finalChildren,
+      ]);
 
       bytes = await doc.save();
       startPages = starts;
       endPages = ends;
+      sectionPages = sections;
     }
 
     final f = File(outputPath);
@@ -1672,6 +1724,7 @@ class PdfService {
       "pages": totalPages,
       "article_pages": startPages,
       "article_end_page": endPages.isEmpty ? 0 : endPages.last,
+      "section_pages": sectionPages,
     };
   }
 }

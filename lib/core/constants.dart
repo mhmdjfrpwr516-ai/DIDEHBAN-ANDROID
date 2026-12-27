@@ -6,7 +6,7 @@ class AppConstants {
   static const String appTitle = "سامانه رصد و پایش و اثرسنجی شهرستان خوی";
   static const String appShortTitle = "سامانه پایش اخبار و رویدادها";
   static const String appVersion = "2.0.0";
-  static const String appVersionFa = "دیده‌بان نسخه ۲.۰.۰";
+  static const String appVersionFa = "دیده‌بان نسخه ۲.۲.۰";
   static const String appOrganization = "واحد پایش اخبار";
   static const String dbName = "dideban.db";
 
