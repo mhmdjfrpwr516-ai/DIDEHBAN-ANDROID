@@ -4,6 +4,9 @@
 
 import 'force_password_dialog.dart';
 import 'package:flutter/material.dart';
+import 'dart:async';
+import '../core/app_state.dart';
+import '../services/feed_service.dart';
 import '../core/constants.dart';
 import 'dashboard_screen.dart';
 import 'articles_list_screen.dart';
@@ -18,14 +21,40 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  int _index = 0;
+  int _index = 1; // برنامه روی خبرها باز می‌شود
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) forcePasswordChange(context);
+      _autoFetch();
     });
+    // هر ۵ دقیقه تا وقتی برنامه باز است
+    _timer = Timer.periodic(const Duration(minutes: 5), (_) => _autoFetch());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _autoFetch() async {
+    if (!mounted || !AppState.instance.canEditArticles) return;
+    try {
+      final n = await FeedService().fetch(userId: AppState.instance.currentUser?.id);
+      if (mounted && n > 0) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$n خبر جدید دریافت شد.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('اتصال به خبرهای آنلاین برقرار نشد.')));
+      }
+    }
   }
 
   final _tabs = const [
