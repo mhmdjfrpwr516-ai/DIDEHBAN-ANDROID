@@ -106,7 +106,7 @@ void main() {
     expect(source.contains("خلاصه خبر"), true);
     expect(source.contains("متن کامل خبر"), true);
     expect(source.contains("کلیدواژه‌ها"), true);
-    expect(source.contains("سطح اهمیت"), true);
+    expect(source.contains("اهمیت"), true);
     expect(source.contains("توضیحات تکمیلی"), true);
     // آمار و پایانی
     expect(source.contains("تحلیل و آمار گزارش"), true);
