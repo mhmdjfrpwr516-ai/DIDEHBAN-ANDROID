@@ -25,11 +25,10 @@ Future<void> _loadVazirmatn() async {
 }
 
 void main() {
-  testWidgets('screenshot feed screen', (tester) async {
-    if (Platform.environment['SCREENSHOT'] != '1') {
-      throw Skip('فقط برای تولید اسکرین‌شات محلی');
-    }
-    await _loadVazirmatn();
+  testWidgets(
+    'screenshot feed screen',
+    (tester) async {
+      await _loadVazirmatn();
 
     AppState.instance.setUser(User(
       id: 1,
@@ -56,5 +55,7 @@ void main() {
       find.byType(FeedScreen),
       matchesGoldenFile('goldens/feed_screen.png'),
     );
-  });
+    },
+    skip: Platform.environment['SCREENSHOT'] != '1',
+  );
 }
