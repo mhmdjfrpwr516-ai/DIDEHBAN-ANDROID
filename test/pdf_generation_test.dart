@@ -123,9 +123,19 @@ void main() {
     expect(source.contains("logo_pasdaran.png"), true);
     expect(source.contains("logo_basij.png"), true);
     expect(source.contains("logo_dideban.png"), true);
-    // مکانیزم شکست هوشمند بهینه (بخش ۲ مأموریت: خبر تصویری ۱۱ و متنی ۹ سانتی‌متر
-    // - عنوان و ساختار ابتدای خبر تنها در ته صفحه نماند)
-    expect(source.contains("11.0 : 9.0) * _cm"), true);
+    // مکانیزم شکست هوشمند بهینه (خبر تصویری ۱۰ و متنی ۶ سانتی‌متر + بلوک
+    // آغازین Inseparable - عنوان و ساختار ابتدای خبر تنها در ته صفحه نماند)
+    expect(source.contains("hasImg ? 10.0 : 6.0) * _cm"), true);
+    expect(source.contains("final intro = <pw.Widget>[];"), true);
+    // پس‌زمینه سفید صریح همه صفحات (شفاف نبودن PDF)
+    expect(source.contains("buildBackground"), true);
+    expect(source.contains("color: _cWhite"), true);
+    // حلقه همگرایی صفحه‌بندی و ردیف آمار مشروط در فهرست
+    expect(source.contains("_sameInts(starts, startPages)"), true);
+    expect(source.contains("includeStats: hasStats"), true);
+    expect(source.contains('if (includeStats) ("تحلیل و آمار گزارش", 0),'), true);
+    // لینک قابل کلیک منبع
+    expect(source.contains("pw.UrlLink("), true);
     // بلوک‌های یکپارچه آمار (رفع شکستن جدول بین صفحات - بخش ۵ مأموریت)
     expect(source.contains("_statsBlocks"), true);
     expect(source.contains("Inseparable"), true);

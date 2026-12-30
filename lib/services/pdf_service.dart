@@ -5,11 +5,13 @@
 /// - جلد رسمی: نوار سرمه‌ای + لوگوی دیده‌بان + عنوان + نوار پرچم سه‌رنگ ایران
 ///   + لوگوهای سازمانی (راست/چپ) + کادر «مشخصات گزارش» + نوار پایانی
 /// - سربرگ و پابرگ یکپارچه در تمام صفحات داخلی + شماره گزارش در پابرگ
-/// - شماره‌گذاری واقعی صفحات فهرست با «ساخت دو-پاس» (ثبت صفحه هنگام ترسیم)
+/// - شماره‌گذاری واقعی صفحات فهرست با «ساخت چند-پاس همگرا» (ثبت صفحه هنگام ترسیم)
 /// - «صفحه X از Y» در پابرگ همه صفحات داخلی
+/// - پس‌زمینه سفید صریح در همه صفحات (PDF شفاف نیست)
 /// - صفحات خبر: نوار سرمه‌ای عنوان + خط نارنجی + برچسب دسته + متا + خلاصه
 ///   + تصاویر (حفظ نسبت، چندتصویری، لوگوی منبع) + متن کامل + کادر منبع
-///   + توضیحات تکمیلی؛ شکست هوشمند صفحه مثل CondPageBreak ویندوز (۸ سانتی‌متر)
+///   + توضیحات تکمیلی؛ شکست هوشمند صفحه (آستانه ۱۰/۶ سانتی‌متر + بلوک
+///   آغازین Inseparable) تا عنوان خبر تنها در ته صفحه نماند
 /// - صفحه آمار: کارت‌های آماری، جدول تفکیک دسته، تفکیک منطقه، وضعیت‌ها،
 ///   نمودار میله‌ای راست‌به‌چپ و جدول جمع‌بندی
 /// - صفحه پایانی: جمع‌بندی، کادر اطلاعات، لوگو و متن پایانی
@@ -19,6 +21,9 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+// فقط برای افزودن /ModDate به دیکشنری Info (پکیج pdf این کلید را پر نمی‌کند)
+// ignore: implementation_imports
+import 'package:pdf/src/pdf/format/string.dart' show PdfString;
 import '../core/constants.dart';
 import '../core/jalali.dart';
 import '../core/persian_text.dart';
@@ -31,7 +36,9 @@ final PdfColor _cAccent = PdfColor.fromInt(AppColors.accent);
 final PdfColor _cWhite = PdfColor.fromInt(AppColors.white);
 final PdfColor _cLight = PdfColor.fromInt(AppColors.lightGray);
 final PdfColor _cDark = PdfColor.fromInt(AppColors.darkGray);
-final PdfColor _cGray = PdfColor.fromInt(AppColors.mediumGray);
+// متن‌های کوچک روی کاغذ سفید (پابرگ و متادیتا): خاکستری تیره‌تر با کنتراست کافی
+// (خاکستری mediumGray با کنتراست ~۲٫۹:۱ روی سفید خوانا نبود)
+final PdfColor _cMuted = PdfColor.fromInt(0xFF5B6B7C);
 final PdfColor _cBorder = PdfColor.fromInt(AppColors.border);
 final PdfColor _cRowAlt = PdfColor.fromInt(AppColors.rowAlt);
 final PdfColor _cCream = PdfColor.fromInt(AppColors.creamBox);
@@ -144,9 +151,55 @@ String _pct(num v) {
   return '${toPersianDigits(s).replaceAll('.', '٫')}٪';
 }
 
-/// کوتاه‌سازی عنوان برای نمایش در پابرگ ادامه خبر
-String _truncateFa(String t, int n) =>
-    t.length <= n ? t : "${t.substring(0, n)}…";
+/// کوتاه‌سازی متن فارسی در مرز فاصله (بدون بریدن نیم‌فاصله/کلمه)
+String _truncateFa(String t, int n) {
+  final s = t.trim();
+  if (s.length <= n) return s;
+  var cut = s.substring(0, n);
+  final sp = cut.lastIndexOf(' ');
+  if (sp > n * 0.55) cut = cut.substring(0, sp);
+  while (cut.isNotEmpty &&
+      (cut.endsWith(' ') || cut.endsWith('\u200c') || cut.endsWith('\u200f'))) {
+    cut = cut.substring(0, cut.length - 1);
+  }
+  return "$cut…";
+}
+
+/// تبدیل متن چندخطی به پاراگراف‌ها: خطوط پشت‌سرهمی که به پایان جمله
+/// («.»، «!»، «؟»، «…») ختم نمی‌شوند به هم می‌پیوندند؛ خط خالی هم مرز
+/// پاراگراف است. (متن کانال‌های خبری اغلب وسط جمله شکسته شده است)
+List<String> _toParagraphs(String text) {
+  final out = <String>[];
+  final buf = <String>[];
+  void flush() {
+    if (buf.isNotEmpty) {
+      out.add(buf.join(' '));
+      buf.clear();
+    }
+  }
+
+  final lines = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+  for (final line in lines) {
+    final t = line.trim();
+    if (t.isEmpty) {
+      flush();
+      continue;
+    }
+    buf.add(t);
+    if (RegExp(r'[.!؟?…:]["»)\]]?$').hasMatch(t)) flush();
+  }
+  flush();
+  return out;
+}
+
+/// مقایسه دو فهرست عددی (برای بررسی همگرایی صفحه‌بندی بین پاس‌ها)
+bool _sameInts(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 class PdfService {
   pw.Font? _fontRegular;
@@ -212,9 +265,68 @@ class PdfService {
     }
   }
 
+  /// اعتبارسنجی بایت‌های تصویر: فقط PNG/JPEG سالم (بایت‌های خراب یا فرمت‌های
+  /// پشتیبانی‌نشده مثل WEBP نباید وارد موتور PDF شوند و تولید را از کار بیندازند).
+  /// ساخت MemoryImage هم آزمایش می‌شود چون سازنده آن (برخلاف تصور) هدر تصویر را
+  /// با پکیج image تجزیه می‌کند و برای PNG ناقص همان‌جا خطا می‌دهد.
+  Uint8List? _validImage(Uint8List? b) {
+    if (b == null || _imageDims(b) == null) return null;
+    try {
+      pw.MemoryImage(b);
+      return b;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// بررسی ساختار چانک‌های PNG: چانک اول IHDR، وجود IDAT و پایان با IEND.
+  /// PNG بریده‌شده (هدر سالم ولی بدنه ناقص) با این بررسی رد می‌شود.
+  bool _pngStructureOk(Uint8List b) {
+    if (b.length < 8 + 25 + 12) return false;
+    var p = 8;
+    var sawIhdr = false, sawIdat = false, sawIend = false;
+    while (p + 12 <= b.length) {
+      final len = (b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3];
+      if (len < 0 || p + 12 + len > b.length) return false;
+      final t0 = b[p + 4], t1 = b[p + 5], t2 = b[p + 6], t3 = b[p + 7];
+      if (!sawIhdr) {
+        if (t0 != 0x49 || t1 != 0x48 || t2 != 0x44 || t3 != 0x52 || len != 13) {
+          return false;
+        }
+        sawIhdr = true;
+      }
+      if (t0 == 0x49 && t1 == 0x44 && t2 == 0x41 && t3 == 0x54) sawIdat = true;
+      if (t0 == 0x49 && t1 == 0x45 && t2 == 0x4E && t3 == 0x44) {
+        sawIend = true;
+        break;
+      }
+      p += 12 + len;
+    }
+    return sawIhdr && sawIdat && sawIend;
+  }
+
+  /// وجود نشانگر پایان JPEG (FF D9) در انتهای فایل (با کمی فاصله مجاز)
+  bool _jpegHasEoi(Uint8List b) {
+    final from = b.length - 4096 < 0 ? 0 : b.length - 4096;
+    for (var i = b.length - 2; i >= from; i--) {
+      if (b[i] == 0xFF && b[i + 1] == 0xD9) return true;
+    }
+    return false;
+  }
+
   /// ابعاد تصویر PNG/JPEG بدون کتابخانه کمکی
   (int, int)? _imageDims(Uint8List b) {
-    if (b.length > 24 && b[0] == 0x89 && b[1] == 0x50) {
+    // امضای کامل PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (b.length > 24 &&
+        b[0] == 0x89 &&
+        b[1] == 0x50 &&
+        b[2] == 0x4E &&
+        b[3] == 0x47 &&
+        b[4] == 0x0D &&
+        b[5] == 0x0A &&
+        b[6] == 0x1A &&
+        b[7] == 0x0A) {
+      if (!_pngStructureOk(b)) return null;
       final w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
       final h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
       if (w > 0 && h > 0) return (w, h);
@@ -242,7 +354,7 @@ class PdfService {
         if (isSof) {
           final h = (b[i + 5] << 8) | b[i + 6];
           final w = (b[i + 7] << 8) | b[i + 8];
-          if (w > 0 && h > 0) return (w, h);
+          if (w > 0 && h > 0 && _jpegHasEoi(b)) return (w, h);
           return null;
         }
         i += 2 + segLen;
@@ -261,7 +373,11 @@ class PdfService {
     if (includeImages) {
       for (final p in a.imagesList) {
         final f = File(p);
-        if (await f.exists()) images.add(await f.readAsBytes());
+        if (await f.exists()) {
+          final b = await f.readAsBytes();
+          // تصاویر خراب یا غیر PNG/JPEG (مثل WEBP) وارد PDF نمی‌شوند
+          if (_imageDims(b) != null) images.add(b);
+        }
       }
     }
     Uint8List? srcLogo;
@@ -284,7 +400,7 @@ class PdfService {
       publishedAt: a.publishedAt,
       registeredAt: a.registeredAt,
       images: images,
-      sourceLogo: srcLogo,
+      sourceLogo: _validImage(srcLogo),
     );
   }
 
@@ -349,7 +465,7 @@ class PdfService {
         children: [
           if (logo != null)
             pw.Image(pw.MemoryImage(logo), height: 1.0 * _cm),
-          pw.SizedBox(width: 0.3 * _cm),
+          pw.SizedBox(width: 0.45 * _cm),
           pw.Expanded(
             child: pw.Text(cfg.headerText,
                 style: _style(medium: true, fontSize: 9.5, color: _cPrimary)),
@@ -359,36 +475,40 @@ class PdfService {
     );
   }
 
-  /// نوارهای رنگی تمام‌عرض، چسبیده به لبه بالای کاغذ
+  /// پس‌زمینه تمام‌صفحه: کاغذ سفید + نوارهای رنگی چسبیده به لبه بالای کاغذ.
+  /// بدون سفید صریح، PDF شفاف می‌ماند و در نمایشگرهای تیره ناخوانا می‌شود.
   pw.PageTheme _pageTheme(DidebanPdfConfig cfg) => pw.PageTheme(
         pageFormat: _pageFormat,
         margin: _contentMargin,
         textDirection: pw.TextDirection.rtl,
         buildBackground: (ctx) => pw.FullPage(
           ignoreMargins: true,
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
-              pw.Container(height: 0.4 * _cm, color: _cPrimary),
-              pw.Container(height: 0.1 * _cm, color: _cAccent),
-              if (cfg.includeIranianFlag) _flagStrip(0.21 * _cm),
-              pw.Spacer(),
-            ],
+          child: pw.Container(
+            color: _cWhite,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Container(height: 0.4 * _cm, color: _cPrimary),
+                pw.Container(height: 0.1 * _cm, color: _cAccent),
+                if (cfg.includeIranianFlag) _flagStrip(0.21 * _cm),
+                pw.Spacer(),
+              ],
+            ),
           ),
         ),
       );
 
   /// پابرگ صفحات داخلی - متناظر _draw_footer ویندوز («صفحه X از Y»)
-  /// [contArticleNum] شماره خبری که در این صفحه ادامه دارد (نشانه «ادامه خبر N»)
-  /// پابرگ صفحات داخلی - متناظر _draw_footer ویندوز («صفحه X از Y»)
   /// [contArticleNum] شماره خبری که در این صفحه ادامه دارد و [contArticleTitle]
-  /// عنوان آن - تا «ادامه خبر» در پابرگ با عنوان و ساختار مشخص باشد (بخش ۲ مأموریت)
+  /// عنوان آن - تا «ادامه خبر» در پابرگ با عنوان و ساختار مشخص باشد.
+  /// متن پابرگ همیشه تک‌خطی است (maxLines: 1) تا ارتفاع پابرگ ثابت بماند و
+  /// صفحه‌بندی بین پاس‌های تولید جابه‌جا نشود.
   pw.Widget _footerWidget(
       DidebanPdfConfig cfg, String reportNumber, int currentPage, int totalPages,
       {int? contArticleNum, String? contArticleTitle}) {
     final rightText = (contArticleNum != null)
         ? "ادامه خبر ${toPersianDigits(contArticleNum.toString())}"
-            "${(contArticleTitle ?? "").trim().isEmpty ? '' : ' — ${_truncateFa(contArticleTitle!.trim(), 45)}'}"
+            "${(contArticleTitle ?? "").trim().isEmpty ? '' : ' — ${_truncateFa(contArticleTitle!.trim(), 22)}'}"
         : cfg.footerText;
     return pw.Padding(
       padding: pw.EdgeInsets.zero,
@@ -407,19 +527,23 @@ class PdfService {
               pw.Expanded(
                 child: pw.Text(rightText,
                     textAlign: pw.TextAlign.right,
-                    style: _style(fontSize: 8.5, color: _cGray)),
+                    maxLines: 1,
+                    overflow: pw.TextOverflow.clip,
+                    style: _style(fontSize: 8.5, color: _cMuted)),
               ),
               pw.Expanded(
                 child: pw.Text(
                   "صفحه ${toPersianDigits(currentPage.toString())} از ${toPersianDigits(totalPages.toString())}",
                   textAlign: pw.TextAlign.center,
+                  maxLines: 1,
                   style: _style(bold: true, fontSize: 9.5, color: _cPrimary),
                 ),
               ),
               pw.Expanded(
                 child: pw.Text(reportNumber,
                     textAlign: pw.TextAlign.left,
-                    style: _style(fontSize: 8.5, color: _cGray)),
+                    maxLines: 1,
+                    style: _style(fontSize: 8.5, color: _cMuted)),
               ),
             ],
           ),
@@ -499,11 +623,13 @@ class PdfService {
       }
 
       return pw.Table(
+        // ستون مقدار سمت راست (واحد سازمانی) پهن‌تر شد تا در یک خط جا شود؛
+        // ستون‌های برچسب کمی باریک‌تر (جمع ستون‌ها همان ۱۶ سانتی‌متر است)
         columnWidths: {
-          0: pw.FixedColumnWidth(4.8 * _cm),
-          1: pw.FixedColumnWidth(3.2 * _cm),
-          2: pw.FixedColumnWidth(4.8 * _cm),
-          3: pw.FixedColumnWidth(3.2 * _cm),
+          0: pw.FixedColumnWidth(4.7 * _cm),
+          1: pw.FixedColumnWidth(2.9 * _cm),
+          2: pw.FixedColumnWidth(5.5 * _cm),
+          3: pw.FixedColumnWidth(2.9 * _cm),
         },
         defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
         border: pw.TableBorder.all(color: _cBorder, width: 0.3),
@@ -598,13 +724,16 @@ class PdfService {
                         bottom: pw.BorderSide(color: _cBorder, width: 0.5),
                       ),
                     ),
-                    padding: pw.EdgeInsets.symmetric(vertical: 0.6 * _cm),
+                    // بدون پدینگ عمودی: پدینگ پایین داخل کادر، شبیه یک ردیف خالی
+                    // دیده می‌شد؛ عنوان پدینگ خودش را دارد و ردیف‌ها به لبه کادر می‌چسبند
                     child: pw.Column(
                       children: [
-                        pw.Text("مشخصات گزارش",
-                            textAlign: pw.TextAlign.center,
-                            style: _style(bold: true, fontSize: 12.5, color: _cPrimary)),
-                        pw.SizedBox(height: 0.5 * _cm),
+                        pw.Padding(
+                          padding: pw.EdgeInsets.symmetric(vertical: 0.45 * _cm),
+                          child: pw.Text("مشخصات گزارش",
+                              textAlign: pw.TextAlign.center,
+                              style: _style(bold: true, fontSize: 12.5, color: _cPrimary)),
+                        ),
                         metaRow("شماره گزارش:", reportNumber, "تعداد اخبار:",
                             "${toPersianDigits(articlesCount.toString())} خبر"),
                         metaRow("بازه زمانی:", periodStr, "تاریخ تهیه:", genDate),
@@ -656,13 +785,18 @@ class PdfService {
     Uint8List? leftLogo,
   }) {
     return pw.Page(
-      pageFormat: _pageFormat,
-      margin: pw.EdgeInsets.zero,
-      build: (ctx) => pw.Directionality(
+      pageTheme: pw.PageTheme(
+        pageFormat: _pageFormat,
+        margin: pw.EdgeInsets.zero,
         textDirection: pw.TextDirection.rtl,
-        child: _coverBody(info, cfg,
-            appLogo: appLogo, rightLogo: rightLogo, leftLogo: leftLogo),
+        // پس‌زمینه سفید صریح جلد (بدون آن کل صفحه شفاف می‌ماند)
+        buildBackground: (ctx) => pw.FullPage(
+          ignoreMargins: true,
+          child: pw.Container(color: _cWhite),
+        ),
       ),
+      build: (ctx) => _coverBody(info, cfg,
+          appLogo: appLogo, rightLogo: rightLogo, leftLogo: leftLogo),
     );
   }
 
@@ -671,7 +805,8 @@ class PdfService {
   // ------------------------------------------------------------------
 
   List<pw.Widget> _tocWidgets(List<DidebanArticlePdf> articles,
-      List<int> articlePages, List<int> sectionPages) {
+      List<int> articlePages, List<int> sectionPages,
+      {bool includeStats = true}) {
     final widgets = <pw.Widget>[];
     widgets.add(pw.Text("فهرست مطالب",
         textAlign: pw.TextAlign.right,
@@ -744,10 +879,16 @@ class PdfService {
         ));
       }
       // ردیف بخش‌های پایانی گزارش در فهرست (بخش ۲ مأموریت: فهرست کامل)
-      final sectionNames = ["تحلیل و آمار گزارش", "جمع‌بندی گزارش"];
-      for (int s = 0; s < sectionNames.length; s++) {
-        final sp = (s < sectionPages.length && sectionPages[s] > 0)
-            ? toPersianDigits(sectionPages[s].toString())
+      // ردیف «تحلیل و آمار گزارش» فقط وقتی درج می‌شود که صفحه آمار واقعاً در
+      // گزارش باشد؛ وگرنه ردیفی با شماره صفحه «—» در فهرست می‌ماند که در سند
+      // وجود ندارد (ایراد فهرست PDF مرجع ۲.۲.۲).
+      final sectionRows = <(String, int)>[
+        if (includeStats) ("تحلیل و آمار گزارش", 0),
+        ("جمع‌بندی گزارش", 1),
+      ];
+      for (final (name, idx) in sectionRows) {
+        final sp = (idx < sectionPages.length && sectionPages[idx] > 0)
+            ? toPersianDigits(sectionPages[idx].toString())
             : "—";
         rows.add(pw.TableRow(
           decoration: pw.BoxDecoration(color: _cMetaBg),
@@ -757,7 +898,7 @@ class PdfService {
             cellText("بخش گزارش", align: pw.TextAlign.center),
             pw.Padding(
               padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-              child: pw.Text(sectionNames[s],
+              child: pw.Text(name,
                   textAlign: pw.TextAlign.right,
                   style: _style(bold: true, fontSize: 9.5, color: _cPrimary)),
             ),
@@ -804,11 +945,18 @@ class PdfService {
     DidebanPdfConfig cfg, {
     required bool includeImages,
     required String template,
+    pw.Widget? startMark,
   }) {
     final widgets = <pw.Widget>[];
 
+    // بلوک آغازین خبر (نوار عنوان + متا + خلاصه) در یک Inseparable قرار می‌گیرد
+    // تا عنوان و خلاصه تنها در ته صفحه جا نمانند. نشانگر صفحه شروع هم داخل
+    // همین بلوک است؛ اگر کل بلوک به صفحه بعد برود صفحه درست ثبت می‌شود.
+    final intro = <pw.Widget>[];
+    if (startMark != null) intro.add(startMark);
+
     // ----- نوار عنوان سرمه‌ای + شماره خبر -----
-    widgets.add(
+    intro.add(
       pw.Container(
         color: _cPrimary,
         padding: pw.EdgeInsets.symmetric(horizontal: 0.35 * _cm, vertical: 0.35 * _cm),
@@ -835,8 +983,8 @@ class PdfService {
         ),
       ),
     );
-    widgets.add(pw.Container(height: 2, color: _cAccent));
-    widgets.add(pw.SizedBox(height: 0.3 * _cm));
+    intro.add(pw.Container(height: 2, color: _cAccent));
+    intro.add(pw.SizedBox(height: 0.3 * _cm));
 
     // ----- برچسب دسته + متا + لوگوی منبع -----
     final metaParts = <String>[];
@@ -844,20 +992,22 @@ class PdfService {
     metaParts.add("تاریخ انتشار: ${jalaliStr(a.publishedAt ?? a.registeredAt)}");
     metaParts.add("تاریخ ثبت: ${jalaliDateTime(a.registeredAt)}");
     if ((a.region ?? "").trim().isNotEmpty) metaParts.add("منطقه: ${a.region}");
+    // لوگوی منبع فقط اگر PNG/JPEG سالم باشد (بایت خراب نباید تولید را بشکند)
+    final srcLogo = _validImage(a.sourceLogo);
 
-    widgets.add(
+    intro.add(
       pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           pw.Expanded(
             child: pw.Text(metaParts.join("    "),
                 textAlign: pw.TextAlign.right,
-                style: _style(fontSize: 9, color: _cGray)),
+                style: _style(fontSize: 9, color: _cMuted)),
           ),
-          if (a.sourceLogo != null)
+          if (srcLogo != null)
             pw.Padding(
               padding: const pw.EdgeInsets.symmetric(horizontal: 6),
-              child: pw.Image(pw.MemoryImage(a.sourceLogo!),
+              child: pw.Image(pw.MemoryImage(srcLogo),
                   height: 0.8 * _cm, width: 1.6 * _cm),
             ),
           pw.Container(
@@ -871,72 +1021,79 @@ class PdfService {
         ],
       ),
     );
-    widgets.add(pw.SizedBox(height: 0.4 * _cm));
+    intro.add(pw.SizedBox(height: 0.4 * _cm));
 
     // ----- خلاصه خبر (قالب استاندارد/خلاصه) -----
     final summary = (a.summary ?? "").trim();
     String flat(String v) => v.replaceAll(RegExp(r'[\s…]+|\.\.\.'), '');
     final repeated = template != "summary" &&
         flat(a.content ?? "").startsWith(flat(summary));
-    if (summary.isNotEmpty && template != "detailed" && !repeated) {
-      if (summary.length > 1200) {
-        widgets.add(pw.Text("خلاصه خبر", style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-        for (final p in summary.split('\n').where((e) => e.trim().isNotEmpty)) {
-          widgets.add(pw.Text(p,
-              textAlign: pw.TextAlign.justify,
-              overflow: pw.TextOverflow.span,
-              style: _style(fontSize: 10, color: _cDark, lineHeight: 1.6)));
-        }
-      } else {
-        final box = <pw.Widget>[];
-      box.add(pw.Text("خلاصه خبر",
+    final hasSummary = summary.isNotEmpty && template != "detailed" && !repeated;
+    if (hasSummary && summary.length > 1200) {
+      // خلاصه بلند: عنوان+متا با هم می‌مانند و پاراگراف‌های خلاصه جدا و
+      // قابل شکست بین صفحات‌اند
+      widgets.add(pw.Inseparable(
+          child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: intro)));
+      widgets.add(pw.Text("خلاصه خبر",
           textAlign: pw.TextAlign.right,
           style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-      box.add(pw.SizedBox(height: 0.15 * _cm));
-      box.add(
-        pw.Container(
-          width: double.infinity,
-          decoration: pw.BoxDecoration(
-            color: _cLight,
-            border: pw.Border(right: pw.BorderSide(color: _cAccent, width: 3)),
-          ),
-          padding: pw.EdgeInsets.fromLTRB(0.15 * _cm, 0.28 * _cm, 0.35 * _cm, 0.28 * _cm),
-          child: pw.Text(summary,
-              textAlign: pw.TextAlign.right,
-              style: _style(fontSize: 10, color: _cDark, lineHeight: 1.6)),
-        ),
-      );
-        widgets.add(pw.Inseparable(
-            child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: box)));
+      widgets.add(pw.SizedBox(height: 0.1 * _cm));
+      for (final p in _toParagraphs(summary)) {
+        widgets.add(pw.Text(p,
+            textAlign: p.length < 60 ? pw.TextAlign.right : pw.TextAlign.justify,
+            overflow: pw.TextOverflow.span,
+            style: _style(fontSize: 10, color: _cDark, lineHeight: 1.6)));
+        widgets.add(pw.SizedBox(height: 0.18 * _cm));
       }
-      widgets.add(pw.SizedBox(height: 0.3 * _cm));
+      widgets.add(pw.SizedBox(height: 0.15 * _cm));
+    } else {
+      if (hasSummary) {
+        intro.add(pw.Text("خلاصه خبر",
+            textAlign: pw.TextAlign.right,
+            style: _style(bold: true, fontSize: 10, color: _cPrimary)));
+        intro.add(pw.SizedBox(height: 0.15 * _cm));
+        intro.add(
+          pw.Container(
+            width: double.infinity,
+            decoration: pw.BoxDecoration(
+              color: _cLight,
+              border: pw.Border(right: pw.BorderSide(color: _cAccent, width: 3)),
+            ),
+            padding: pw.EdgeInsets.fromLTRB(
+                0.15 * _cm, 0.28 * _cm, 0.35 * _cm, 0.28 * _cm),
+            child: pw.Text(summary,
+                textAlign: pw.TextAlign.right,
+                style: _style(fontSize: 10, color: _cDark, lineHeight: 1.6)),
+          ),
+        );
+        intro.add(pw.SizedBox(height: 0.3 * _cm));
+      }
+      widgets.add(pw.Inseparable(
+          child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: intro)));
     }
 
-    // ----- تصاویر خبر (حفظ نسبت، حداکثر ارتفاع ۸ سانتی‌متر) -----
+    // ----- تصاویر خبر (حفظ نسبت، حداکثر ارتفاع ۶٫۵ سانتی‌متر) -----
     if (includeImages) {
       for (final imgBytes in a.images) {
-        final pw.MemoryImage provider;
-        try {
-          provider = pw.MemoryImage(imgBytes); // تصویر خراب رد می‌شود
-        } catch (_) {
-          continue;
-        }
+        // تصویر خراب یا فرمت ناشناخته (مثل WEBP) پیش از ساخت MemoryImage رد
+        // می‌شود؛ سازنده MemoryImage بایت‌ها را تجزیه نمی‌کند و try/catch قبلی
+        // بی‌اثر بود و خطا تازه هنگام doc.save() رخ می‌داد.
         final dims = _imageDims(imgBytes);
-        double w = _contentWidth;
-        double h = 6.5 * _cm;
-        if (dims != null) {
-          final ratio = dims.$1 / dims.$2;
-          if (ratio > _contentWidth / (6.5 * _cm)) {
-            w = _contentWidth;
-            h = _contentWidth / ratio;
-          } else {
-            h = 6.5 * _cm;
-            w = 6.5 * _cm * ratio;
-          }
+        if (dims == null) continue;
+        final ratio = dims.$1 / dims.$2;
+        double w;
+        double h;
+        if (ratio > _contentWidth / (6.5 * _cm)) {
+          w = _contentWidth;
+          h = _contentWidth / ratio;
+        } else {
+          h = 6.5 * _cm;
+          w = 6.5 * _cm * ratio;
         }
         widgets.add(pw.Center(
-            child: pw.Image(provider,
+            child: pw.Image(pw.MemoryImage(imgBytes),
                 width: w, height: h, fit: pw.BoxFit.contain)));
         widgets.add(pw.SizedBox(height: 0.2 * _cm));
       }
@@ -950,11 +1107,11 @@ class PdfService {
           textAlign: pw.TextAlign.right,
           style: _style(bold: true, fontSize: 10, color: _cPrimary)));
       widgets.add(pw.SizedBox(height: 0.1 * _cm));
-      final paragraphs =
-          content.split("\n").map((s) => s.trim()).where((s) => s.isNotEmpty);
-      for (final p in paragraphs) {
+      // خطوط پشت‌سرهمی که به پایان جمله ختم نمی‌شوند (متن کانال‌های خبری)
+      // به یک پاراگراف پیوسته تبدیل می‌شوند تا justify خط‌به‌خط کشیده نشود
+      for (final p in _toParagraphs(content)) {
         widgets.add(pw.Text(p,
-            textAlign: pw.TextAlign.justify,
+            textAlign: p.length < 60 ? pw.TextAlign.right : pw.TextAlign.justify,
             overflow: pw.TextOverflow.span,
             style: _style(fontSize: 10.5, color: _cDark, lineHeight: 1.71)));
         widgets.add(pw.SizedBox(height: 0.18 * _cm));
@@ -962,7 +1119,6 @@ class PdfService {
       widgets.add(pw.SizedBox(height: 0.15 * _cm));
     }
 
-    // ----- کادر اطلاعات منبع (برچسب راست، مقدار چپ) -----
     // ----- کادر فشرده اطلاعات منبع -----
     final facts = [
       if ((a.sourceName ?? "").isNotEmpty) "منبع: ${a.sourceName}",
@@ -970,7 +1126,7 @@ class PdfService {
       if ((a.keywords ?? "").isNotEmpty) "کلیدواژه‌ها: ${a.keywords}",
       "اهمیت: ${_importanceText(a.importance)}",
     ].join("   |   ");
-    final link = a.sourceUrl ?? "";
+    final link = (a.sourceUrl ?? "").trim();
     widgets.add(pw.Inseparable(
       child: pw.Container(
         width: double.infinity,
@@ -988,9 +1144,12 @@ class PdfService {
             if (link.isNotEmpty)
               pw.Directionality(
                 textDirection: pw.TextDirection.ltr,
-                child: pw.Text(link,
-                    textAlign: pw.TextAlign.left,
-                    style: _style(fontSize: 8.5, color: _cSecondary)),
+                child: pw.UrlLink(
+                  destination: link,
+                  child: pw.Text(link,
+                      textAlign: pw.TextAlign.left,
+                      style: _style(fontSize: 8.5, color: _cSecondary)),
+                ),
               ),
           ],
         ),
@@ -1002,10 +1161,12 @@ class PdfService {
     final notes = (a.notes ?? "").trim();
     if (notes.isNotEmpty) {
       if (notes.length > 1200) {
-        widgets.add(pw.Text("توضیحات تکمیلی", style: _style(bold: true, fontSize: 10, color: _cPrimary)));
-        for (final p in notes.split('\n').where((e) => e.trim().isNotEmpty)) {
+        widgets.add(pw.Text("توضیحات تکمیلی",
+            textAlign: pw.TextAlign.right,
+            style: _style(bold: true, fontSize: 10, color: _cPrimary)));
+        for (final p in _toParagraphs(notes)) {
           widgets.add(pw.Text(p,
-              textAlign: pw.TextAlign.justify,
+              textAlign: p.length < 60 ? pw.TextAlign.right : pw.TextAlign.justify,
               overflow: pw.TextOverflow.span,
               style: _style(fontSize: 10, color: _cDark, lineHeight: 1.6)));
         }
@@ -1402,7 +1563,9 @@ class PdfService {
     final reportNumber = (info["report_number"] ?? "—").toString();
 
     final widgets = <pw.Widget>[];
-    widgets.add(pw.SizedBox(height: 1.6 * _cm));
+    // فاصله آغازین کم نگه داشته می‌شود تا بلوک جمع‌بندی (که در Inseparable
+    // قرار دارد) در صورت وجود فضای کافی، در همان صفحه آخرین خبر جا شود.
+    widgets.add(pw.SizedBox(height: 0.8 * _cm));
     widgets.add(pw.Text("جمع‌بندی گزارش",
         textAlign: pw.TextAlign.center,
         style: _style(bold: true, fontSize: 18, color: _cPrimary)));
@@ -1491,9 +1654,9 @@ class PdfService {
     // و طبق قانون مأموریت در هیچ بخش PDF درج نمی‌گردد.
     widgets.add(pw.Text(AppConstants.appVersionFa,
         textAlign: pw.TextAlign.center,
-        style: _style(fontSize: 9, color: _cGray)));
+        style: _style(fontSize: 9, color: _cMuted)));
 
-    // همه عناصر صفحه پایانی در یک Column تمام‌عرض (stretc‌h) تا وسط‌چین
+    // همه عناصر صفحه پایانی در یک Column تمام‌عرض (stretch) تا وسط‌چین
     // واقعی مثل نسخه ویندوز رعایت شود (رفتار shrink-wrap در RTL اصلاح می‌شود)
     return [
       pw.Column(
@@ -1503,7 +1666,7 @@ class PdfService {
     ];
   }
 
-  /// ساخت پایش‌نامه کامل - متناظر generate_report ویندوز با دو پاس
+  /// ساخت پایش‌نامه کامل - متناظر generate_report ویندوز با پاس‌های همگرا
   Future<Map<String, Object?>> generatePaishnameh({
     required List<DidebanArticlePdf> articles,
     required String outputPath,
@@ -1520,14 +1683,19 @@ class PdfService {
     await _ensureFonts();
     _statusCounts = statusCounts;
 
-    final appLogo = await _loadImageFlexible(
-        config.appLogoPdf.isEmpty ? "logo_dideban.png" : config.appLogoPdf);
-    final rightLogo = await _loadImageFlexible(
-        config.logoRight.isEmpty ? "logo_pasdaran.png" : config.logoRight);
-    final leftLogo = await _loadImageFlexible(
-        config.logoLeft.isEmpty ? "logo_basij.png" : config.logoLeft);
-    _headerLogo = await _loadImageFlexible(
-        config.appLogoPdf.isEmpty ? "logo_dideban_small.png" : config.appLogoPdf);
+    // فقط تصاویر PNG/JPEG سالم وارد موتور PDF می‌شوند؛ بایت خراب یا فرمت
+    // ناشناخته (مثل WEBP) پیش از این در doc.save() خطا می‌داد و تولید را
+    // متوقف می‌کرد
+    var appLogo = _validImage(await _loadImageFlexible(
+        config.appLogoPdf.isEmpty ? "logo_dideban.png" : config.appLogoPdf));
+    var rightLogo = _validImage(await _loadImageFlexible(
+        config.logoRight.isEmpty ? "logo_pasdaran.png" : config.logoRight));
+    var leftLogo = _validImage(await _loadImageFlexible(
+        config.logoLeft.isEmpty ? "logo_basij.png" : config.logoLeft));
+    // لوگوی سربرگ: نسخه اصلی و باکیفیت دیده‌بان به‌جای logo_dideban_small
+    // (تصویر ۶۴×۴۲ که در هدر ~۱۰۷dpi و کم‌کیفیت بود)
+    _headerLogo = _validImage(await _loadImageFlexible(
+        config.appLogoPdf.isEmpty ? "logo_dideban.png" : config.appLogoPdf));
 
     final info = <String, Object?>{
       "report_number": reportNumber,
@@ -1535,124 +1703,215 @@ class PdfService {
       "period_str": _periodStr(periodStart, periodEnd),
     };
 
-    final items = [
-      for (final a in articles)
-        DidebanArticlePdf(
-          title: persianize(a.title),
-          category: a.category == null ? null : persianize(a.category),
-          sourceName: persianize(a.sourceName),
-          sourceUrl: a.sourceUrl,
-          location: persianize(a.location),
-          region: persianize(a.region),
-          keywords: persianize(a.keywords),
-          summary: persianize(a.summary),
-          content: persianize(a.content),
-          notes: persianize(a.notes),
-          importance: a.importance,
-          publishedAt: a.publishedAt,
-          registeredAt: a.registeredAt,
-          images: a.images,
-          sourceLogo: a.sourceLogo,
-        )
-    ];
-    var startPages = List<int>.filled(items.length, 0);
-    var endPages = List<int>.filled(items.length, 0);
-    // صفحه شروع بخش آمار [۰] و بخش جمع‌بندی [۱] برای ردیف‌های فهرست
-    var sectionPages = List<int>.filled(2, 0);
-    var totalPages = 0;
-    List<int> bytes = const [];
+    // ساخت اقلام خروجی؛ تصاویر نامعتبر حذف می‌شوند و در حالت withImages=false
+    // هیچ تصویری (حتی لوگوی منبع) درج نمی‌شود
+    List<DidebanArticlePdf> makeItems(bool withImages) => [
+          for (final a in articles)
+            DidebanArticlePdf(
+              title: persianize(a.title),
+              category: a.category == null ? null : persianize(a.category),
+              sourceName: persianize(a.sourceName),
+              sourceUrl: a.sourceUrl,
+              location: persianize(a.location),
+              region: persianize(a.region),
+              keywords: persianize(a.keywords),
+              summary: persianize(a.summary),
+              content: persianize(a.content),
+              notes: persianize(a.notes),
+              importance: a.importance,
+              publishedAt: a.publishedAt,
+              registeredAt: a.registeredAt,
+              images: withImages
+                  ? a.images.where((b) => _imageDims(b) != null).toList()
+                  : const <Uint8List>[],
+              sourceLogo: withImages ? _validImage(a.sourceLogo) : null,
+            )
+        ];
 
-    // پاس ۱ صفحه‌ها را ثبت می‌کند؛ پاس ۲ فهرست و «ادامه خبر» را درست می‌نویسد
-    for (var pass = 0; pass < 2; pass++) {
-      final starts = List<int>.filled(items.length, 0);
-      final ends = List<int>.filled(items.length, 0);
-      final sections = List<int>.filled(2, 0);
-      final known = startPages, knownEnds = endPages;
-      final knownSections = sectionPages;
-      final doc = pw.Document(
-        title: "پایش‌نامه خبری",
-        author: "نرم‌افزار دیده‌بان",
-        subject: reportNumber,
-        creator: AppConstants.appName,
-      );
-      doc.addPage(_coverPage(info, config,
-          appLogo: appLogo, rightLogo: rightLogo, leftLogo: leftLogo));
+    Object? lastSaveError;
 
-      void addSection(List<pw.Widget> children) {
-        doc.addPage(pw.MultiPage(
-          pageTheme: _pageTheme(config),
-          maxPages: 800,
-          header: (ctx) => _headerWidget(config),
-          footer: (ctx) {
-            int? cont;
-            for (var k = 0; k < known.length; k++) {
-              if (known[k] > 0 &&
-                  ctx.pageNumber > known[k] &&
-                  ctx.pageNumber <= knownEnds[k]) cont = k + 1;
-            }
-            if (ctx.pageNumber > totalPages) totalPages = ctx.pageNumber;
-            return _footerWidget(
-                config, reportNumber, ctx.pageNumber, ctx.pagesCount,
-                contArticleNum: cont,
-                contArticleTitle:
-                    cont != null ? items[cont - 1].title : null);
-          },
-          build: (ctx) => children,
-        ));
-      }
+    // هر پاس سند را از نو می‌سازد و شماره صفحه‌های واقعی را ثبت می‌کند.
+    // پاس‌ها تا همگرایی ادامه می‌یابند (معمولاً ۲ پاس): اگر افزوده‌شدن شماره
+    // صفحه‌های فهرست یا «ادامه خبر» در پابرگ، صفحه‌بندی را جابه‌جا کند، پاس بعد
+    // نقشه اصلاح‌شده را به کار می‌برد و خروجی نهایی همیشه سازگار است. شمارش
+    // کل صفحات (totalPages) در هر پاس از صفر محاسبه می‌شود تا بین پاس‌ها
+    // انباشته نشود. در صورت خطای ذخیره، null برمی‌گردد تا بدون تصویر تلاش شود.
+    Future<(List<int>, List<int>, List<int>, int, List<int>?)> runPasses(
+        List<DidebanArticlePdf> items) async {
+      var startPages = List<int>.filled(items.length, 0);
+      var endPages = List<int>.filled(items.length, 0);
+      // صفحه شروع بخش آمار [۰] و بخش جمع‌بندی [۱] برای ردیف‌های فهرست
+      var sectionPages = List<int>.filled(2, 0);
+      var totalPages = 0;
+      final hasStats = includeStats && items.isNotEmpty;
+      const maxPasses = 6;
+      List<int>? lastBytes;
 
-      final body = <pw.Widget>[];
-      if (includeToc && items.isNotEmpty) {
-        body.addAll(_tocWidgets(items, known, knownSections));
-      }
-      for (var k = 0; k < items.length; k++) {
-        if (k > 0) body.add(pw.SizedBox(height: 0.6 * _cm));
-        // آستانه هوشمند: خبرهای تصویری ۱۱ سانتی‌متر، متنی ۹ سانتی‌متر - تا
-        // عنوان و ساختار ابتدای خبر تنها در ته صفحه نماند (بخش ۲ مأموریت)
-        body.add(pw.NewPage(freeSpace: (includeImages && items[k].images.isNotEmpty ? 11.0 : 9.0) * _cm));
-        body.add(_PageMark((p) => starts[k] = p));
-        body.addAll(_articleWidgets(items[k], k + 1, config,
-            includeImages: includeImages, template: template));
-        body.add(_PageMark((p) => ends[k] = p));
-      }
-      if (body.isNotEmpty) addSection(body);
-
-      if (includeStats && items.isNotEmpty) {
-        final stats = <pw.Widget>[];
-        stats.add(_PageMark((p) => sections[0] = p));
-        for (final block in _statsBlocks(items)) {
-          final w = block();
-          // جدول‌های بسیار بلند اجازه شکستن دارند
-          if (items.length > 20 && _statsData(items).$2.length > 20) {
-            stats.addAll(w);
-          } else {
-            stats.add(pw.Inseparable(
-                child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                    children: w)));
+      for (var pass = 0; pass < maxPasses; pass++) {
+        final starts = List<int>.filled(items.length, 0);
+        final ends = List<int>.filled(items.length, 0);
+        final sections = List<int>.filled(2, 0);
+        final known = startPages, knownEnds = endPages;
+        final knownSections = sectionPages;
+        var passPages = 0;
+        final doc = pw.Document(
+          title: "پایش‌نامه خبری",
+          author: "نرم‌افزار دیده‌بان",
+          subject: reportNumber,
+          creator: AppConstants.appName,
+          keywords: "پایش‌نامه خبری، ${AppConstants.appName}، $reportNumber",
+        );
+        // کلید /ModDate در دیکشنری Info (پکیج pdf فقط CreationDate را می‌گذارد)
+        for (final ob in doc.document.objects) {
+          if (ob is PdfInfo) {
+            ob.params.values['/ModDate'] = PdfString.fromDate(DateTime.now());
           }
         }
-        addSection(stats);
-      }
-      addSection([
-        _PageMark((p) => sections[1] = p),
-        ..._finalWidgets(config, info, items, appLogo: appLogo),
-      ]);
 
-      bytes = await doc.save();
-      startPages = starts;
-      endPages = ends;
-      sectionPages = sections;
+        doc.addPage(_coverPage(info, config,
+            appLogo: appLogo, rightLogo: rightLogo, leftLogo: leftLogo));
+
+        void addSection(List<pw.Widget> children) {
+          doc.addPage(pw.MultiPage(
+            pageTheme: _pageTheme(config),
+            maxPages: 800,
+            header: (ctx) => _headerWidget(config),
+            footer: (ctx) {
+              int? cont;
+              for (var k = 0; k < known.length; k++) {
+                if (known[k] > 0 &&
+                    ctx.pageNumber > known[k] &&
+                    ctx.pageNumber <= knownEnds[k]) {
+                  cont = k + 1;
+                }
+              }
+              if (ctx.pageNumber > passPages) passPages = ctx.pageNumber;
+              return _footerWidget(
+                  config, reportNumber, ctx.pageNumber, ctx.pagesCount,
+                  contArticleNum: cont,
+                  contArticleTitle:
+                      cont != null ? items[cont - 1].title : null);
+            },
+            build: (ctx) => children,
+          ));
+        }
+
+        // بلوک پایانی (جمع‌بندی) یکپارچه و غیرقابل‌شکست است: اگر کل آن
+        // (عنوان + متن + جدول + لوگو) در فضای باقی‌مانده همان صفحه جا شود،
+        // همان‌جا می‌ماند و صفحه خالی ساخته نمی‌شود؛ وگرنه یک‌جا به صفحه بعد
+        // می‌رود و بین دو صفحه نصف نمی‌شود. نشانگر صفحه هم داخل همین بلوک
+        // است تا اگر به صفحه بعد منتقل شد، شماره صفحه درست ثبت شود.
+        final finalBlock = pw.Inseparable(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              _PageMark((p) => sections[1] = p),
+              ..._finalWidgets(config, info, items, appLogo: appLogo),
+            ],
+          ),
+        );
+
+        final body = <pw.Widget>[];
+        if (includeToc && items.isNotEmpty) {
+          body.addAll(_tocWidgets(items, known, knownSections,
+              includeStats: hasStats));
+        }
+        for (var k = 0; k < items.length; k++) {
+          if (k > 0) body.add(pw.SizedBox(height: 0.6 * _cm));
+          // آستانه شروع خبر: خبرهای تصویری ۱۰ سانتی‌متر، متنی ۶ سانتی‌متر.
+          // بلوک عنوان+متا+خلاصه داخل Inseparable است و اگر جا نشود خودش به
+          // صفحه بعد می‌رود؛ این آستانه فقط مانع جدا افتادن تصویر از عنوان
+          // می‌شود و از آستانه قبلی (۱۱/۹ سانتی‌متر) فضای خالی کمتری می‌گذارد.
+          final hasImg = includeImages && items[k].images.isNotEmpty;
+          body.add(pw.NewPage(freeSpace: (hasImg ? 10.0 : 6.0) * _cm));
+          body.addAll(_articleWidgets(items[k], k + 1, config,
+              includeImages: includeImages,
+              template: template,
+              startMark: _PageMark((p) => starts[k] = p)));
+          body.add(_PageMark((p) => ends[k] = p));
+        }
+
+        List<pw.Widget>? stats;
+        if (hasStats) {
+          stats = <pw.Widget>[];
+          stats.add(_PageMark((p) => sections[0] = p));
+          for (final block in _statsBlocks(items)) {
+            final w = block();
+            // جدول‌های بسیار بلند اجازه شکستن دارند
+            if (items.length > 20 && _statsData(items).$2.length > 20) {
+              stats.addAll(w);
+            } else {
+              stats.add(pw.Inseparable(
+                  child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      children: w)));
+            }
+          }
+        }
+
+        if (stats != null) {
+          // جمع‌بندی پس از بخش آمار (اگر یک‌جا جا شود در همان صفحه، وگرنه
+          // به‌صورت یکپارچه به صفحه بعد می‌رود)
+          stats.add(finalBlock);
+          if (body.isNotEmpty) addSection(body);
+          addSection(stats);
+        } else {
+          // جمع‌بندی در ادامه همان بخش (اگر یک‌جا جا شود) یا در صفحه جدید
+          body.add(finalBlock);
+          addSection(body);
+        }
+
+        List<int> saved;
+        try {
+          saved = await doc.save();
+        } catch (e) {
+          lastSaveError = e;
+          return (startPages, endPages, sectionPages, totalPages, null);
+        }
+        lastBytes = saved;
+
+        final converged = pass > 0 &&
+            _sameInts(starts, startPages) &&
+            _sameInts(ends, endPages) &&
+            _sameInts(sections, sectionPages);
+        startPages = starts;
+        endPages = ends;
+        sectionPages = sections;
+        totalPages = passPages;
+        if (converged) break;
+      }
+      return (startPages, endPages, sectionPages, totalPages, lastBytes);
+    }
+
+    var result = await runPasses(makeItems(includeImages));
+    if (result.$5 == null && includeImages) {
+      // سقوط امن: اگر ذخیره با تصاویر شکست خورد، ابتدا بدون تصاویر خبری و
+      // در صورت خطای مجدد بدون هیچ تصویری (حتی لوگوها) دوباره تولید کن
+      result = await runPasses(makeItems(false));
+      if (result.$5 == null) {
+        appLogo = null;
+        rightLogo = null;
+        leftLogo = null;
+        _headerLogo = null;
+        result = await runPasses(makeItems(false));
+      }
+    }
+    if (result.$5 == null) {
+      throw lastSaveError ?? StateError("خطای تولید PDF");
     }
 
     final f = File(outputPath);
     await f.parent.create(recursive: true);
-    await f.writeAsBytes(bytes);
+    await f.writeAsBytes(result.$5!);
+
+    final startPages = result.$1;
+    final endPages = result.$2;
+    final sectionPages = result.$3;
 
     return {
       "ok": true,
       "path": outputPath,
-      "pages": totalPages,
+      "pages": result.$4,
       "article_pages": startPages,
       "article_end_page": endPages.isEmpty ? 0 : endPages.last,
       "section_pages": sectionPages,
